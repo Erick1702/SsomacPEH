@@ -1,0 +1,107 @@
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql          # PostgreSQL 18: la ruta de datos cambió
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/api.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Db__MigrarAlIniciar: "true"
+      Jwt__Key: ${JWT_KEY}
+      Jwt__Issuer: ssomac-api
+      Jwt__Audience: ssomac-field
+      Jwt__ExpireMinutes: "30"
+      Jwt__RefreshDays: "14"
+      Seed__AdminPassword: ${ADMIN_PASSWORD}
+      Cors__AllowedOrigins__0: https://${FIELD_DOMAIN}
+      Storage__Path: /data/adjuntos
+    volumes:
+      - adjuntos:/data/adjuntos
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+
+  backoffice:
+    build:
+      context: .
+      dockerfile: deploy/backoffice.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy          # la API ya migró la base
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Storage__Path: /data/adjuntos
+      DataProtection__Path: /keys
+      Alertas__DiasAviso: "30"
+      Smtp__Host: ${SMTP_HOST}
+      Smtp__Port: ${SMTP_PORT}
+      Smtp__Usuario: ${SMTP_USUARIO}
+      Smtp__Password: ${SMTP_PASSWORD}
+      Smtp__Remitente: ${SMTP_REMITENTE}
+    volumes:
+      - adjuntos:/data/adjuntos
+      - dpkeys:/keys
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/login"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  field:
+    build:
+      context: .
+      dockerfile: deploy/field.Dockerfile
+      args:
+        API_URL: https://${API_DOMAIN}
+    restart: unless-stopped
+
+  backup:
+    image: postgres:18
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          pg_dump -Fc -f /backups/ssomac_$$(date +%Y%m%d_%H%M).dump \
+            && find /backups -name '*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+
+volumes:
+  pgdata:
+  adjuntos:
+  dpkeys:
+  backups:

@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+.git/
+.vs/
+**/App_Data/
+**/node_modules/

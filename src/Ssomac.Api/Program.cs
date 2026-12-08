@@ -62,7 +62,8 @@ builder.Services.AddSwaggerGen();
 var app = builder.Build();
 
 // Migraciones y datos iniciales (solo en desarrollo)
-if (app.Environment.IsDevelopment())
+var migrar = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Db:MigrarAlIniciar");
+if (migrar)
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -78,16 +79,23 @@ if (app.Environment.IsDevelopment())
     {
         var admin = new AppUser { UserName = "admin", NombreCompleto = "Administrador", Email = "admin@local" };
         var r = await userMgr.CreateAsync(admin, builder.Configuration["Seed:AdminPassword"]!);
-        if (r.Succeeded) await userMgr.AddToRoleAsync(admin, Roles.Admin);
+        if (!r.Succeeded)
+            throw new InvalidOperationException("No se pudo crear el admin: " + string.Join("; ", r.Errors.Select(e => e.Description)));
+        await userMgr.AddToRoleAsync(admin, Roles.Admin);
     }
 
-    await Ssomac.Infrastructure.Seed.DbSeeder.SeedAsync(db);
+    await Ssomac.Infrastructure.Seed.DbSeeder.SeedAsync(db, esDesarrollo: app.Environment.IsDevelopment());
+}
 
+if (app.Environment.IsDevelopment())
+{
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+//app.UseHttpsRedirection();
+// Detrás de Coolify el HTTPS termina en el proxy; el contenedor recibe HTTP
+if (app.Environment.IsDevelopment()) app.UseHttpsRedirection();
 app.UseCors("Field");
 app.UseAuthentication();
 app.UseAuthorization();

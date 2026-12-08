@@ -16,16 +16,20 @@ public static class DbSeeder
     ("PEH-FO-032-SIG", "Inspección de extintores", 2, "plantilla-extintores-v2.json", new DateOnly(2026, 9, 9)),
     ("PEH-FO-012-OPE", "Inspección de unidades vehiculares", 6, "plantilla-vehicular-v6.json", new DateOnly(2026, 9, 9)),
 ];
-    public static async Task SeedAsync(AppDbContext db)
+    public static async Task SeedAsync(AppDbContext db, bool esDesarrollo = false)
     {
         foreach (var p in Plantillas)
-            await SeedPlantillaAsync(db, p.Codigo, p.Nombre, p.Version, p.Recurso, p.Fecha);
-        await SeedExtintoresPruebaAsync(db);
-        await SeedVehiculosPruebaAsync(db);
+            await SeedPlantillaAsync(db, p.Codigo, p.Nombre, p.Version, p.Recurso, p.Fecha, actualizar: esDesarrollo);
+
+        if (esDesarrollo)
+        {
+            await SeedExtintoresPruebaAsync(db);
+            await SeedVehiculosPruebaAsync(db);
+        }
     }
 
     private static async Task SeedPlantillaAsync(AppDbContext db, string codigo, string nombre,
-    int version, string recurso, DateOnly fecha)
+    int version, string recurso, DateOnly fecha, bool actualizar)
     {
         var plantilla = await db.Plantillas.Include(p => p.Versiones).FirstOrDefaultAsync(p => p.Codigo == codigo);
         if (plantilla is null)
@@ -40,8 +44,8 @@ public static class DbSeeder
         var existente = plantilla.Versiones.FirstOrDefault(v => v.Version == version);
         if (existente is not null)
         {
-            // Solo desarrollo: en producción una versión publicada nunca se modifica
-            if (!JsonNode.DeepEquals(JsonNode.Parse(existente.DefinicionJson), JsonNode.Parse(json)))
+            // En producción una versión publicada nunca se modifica
+            if (actualizar && !JsonNode.DeepEquals(JsonNode.Parse(existente.DefinicionJson), JsonNode.Parse(json)))
             {
                 existente.DefinicionJson = json;
                 await db.SaveChangesAsync();
