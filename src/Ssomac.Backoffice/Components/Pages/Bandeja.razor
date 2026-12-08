@@ -1,0 +1,145 @@
+﻿@page "/"
+@attribute [Authorize(Policy = Politicas.Consulta)]
+@inject RevisionService Revision
+@inject FiltroBandejaState Estado
+@inject NavigationManager Nav
+
+<PageTitle>Bandeja de revisión</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-3">Bandeja de revisión</MudText>
+
+<MudPaper Outlined="true" Class="pa-3 mb-3">
+    <MudGrid>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="GrupoEstado" Label="Estado" Value="Estado.Grupo" ValueChanged="CambiarGrupo"
+                       Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="GrupoEstado" Value="GrupoEstado.PorRevisar">Por revisar</MudSelectItem>
+                <MudSelectItem T="GrupoEstado" Value="GrupoEstado.Observados">Observados</MudSelectItem>
+                <MudSelectItem T="GrupoEstado" Value="GrupoEstado.Aprobados">Aprobados</MudSelectItem>
+                <MudSelectItem T="GrupoEstado" Value="GrupoEstado.Rechazados">Rechazados</MudSelectItem>
+                <MudSelectItem T="GrupoEstado" Value="GrupoEstado.Todos">Todos</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" md="2">
+            <MudDatePicker Label="Inspección desde" Date="Estado.Desde" DateChanged="CambiarDesde"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+        </MudItem>
+        <MudItem xs="6" md="2">
+            <MudDatePicker Label="Hasta" Date="Estado.Hasta" DateChanged="CambiarHasta"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" md="5">
+            <MudTextField T="string" Label="Buscar por lugar o técnico" Value="Estado.Texto"
+                          ValueChanged="CambiarTexto" Immediate="true" DebounceInterval="500"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_cargando)
+{
+    <MudProgressLinear Indeterminate="true" Class="mb-2" />
+}
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-2">@_error</MudAlert>
+}
+
+<MudText Typo="Typo.caption" Class="mb-1">@_pagina.Total registro(s)</MudText>
+
+<MudPaper Outlined="true" Style="overflow-x:auto">
+    <MudSimpleTable Hover="true" Dense="true">
+        <thead>
+            <tr>
+                <th>Recibido</th>
+                <th>Formato</th>
+                <th>Técnico</th>
+                <th>Lugar</th>
+                <th>Inspección</th>
+                <th>Activos</th>
+                <th>Peor</th>
+                <th>Estado</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var f in _pagina.Filas)
+            {
+                <tr style="cursor:pointer" @onclick="() => Abrir(f.Id)">
+                    <td>@Ui.Fecha(f.RecibidoUtc)</td>
+                    <td>@f.Formato</td>
+                    <td>@f.Tecnico</td>
+                    <td>@(f.Lugar ?? "—")</td>
+                    <td>@f.FechaInspeccion.ToString("dd/MM/yyyy")</td>
+                    <td>@f.ConAnomalias / @f.Activos con anomalías</td>
+                    <td>
+                        @if (f.Peor is { } c)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Ui.ColorClasif(c)">@c</MudChip>
+                        }
+                    </td>
+                    <td>
+                        <MudChip T="string" Size="Size.Small" Color="Ui.ColorEstado(f.Estado)">@Ui.TextoEstado(f.Estado)</MudChip>
+                        @if (f.Revision > 1)
+                        {
+                            <span> · rev. @f.Revision</span>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (!_cargando && _pagina.Filas.Count == 0)
+            {
+                <tr><td colspan="8" style="text-align:center;padding:24px">No hay registros con estos filtros.</td></tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+</MudPaper>
+
+@if (Paginas > 1)
+{
+    <div class="d-flex justify-center mt-3">
+        <MudPagination Count="Paginas" Selected="Estado.Pagina" SelectedChanged="CambiarPagina" />
+    </div>
+}
+
+@code {
+    private const int Tam = 20;
+    private PaginaBandeja _pagina = new([], 0);
+    private bool _cargando;
+    private string? _error;
+    private int _version;
+
+    private int Paginas => Math.Max(1, (int)Math.Ceiling(_pagina.Total / (double)Tam));
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Cargar()
+    {
+        var v = ++_version;   // si el usuario cambia un filtro mientras carga, se ignora el resultado viejo
+        _cargando = true;
+        _error = null;
+        try
+        {
+            var filtro = new FiltroBandeja(Estado.Grupo, Aof(Estado.Desde), Aof(Estado.Hasta), Estado.Texto);
+            var r = await Revision.ListarAsync(filtro, Estado.Pagina, Tam);
+            if (v != _version) return;
+            _pagina = r;
+        }
+        catch (Exception)
+        {
+            if (v == _version) _error = "No se pudo cargar la bandeja. Inténtalo de nuevo.";
+        }
+        finally
+        {
+            if (v == _version) _cargando = false;
+        }
+    }
+
+    private static DateOnly? Aof(DateTime? d) => d is null ? null : DateOnly.FromDateTime(d.Value);
+
+    private Task CambiarGrupo(GrupoEstado g) { Estado.Grupo = g; Estado.Pagina = 1; return Cargar(); }
+    private Task CambiarDesde(DateTime? d) { Estado.Desde = d; Estado.Pagina = 1; return Cargar(); }
+    private Task CambiarHasta(DateTime? d) { Estado.Hasta = d; Estado.Pagina = 1; return Cargar(); }
+    private Task CambiarTexto(string? t) { Estado.Texto = t; Estado.Pagina = 1; return Cargar(); }
+    private Task CambiarPagina(int p) { Estado.Pagina = p; return Cargar(); }
+
+    private void Abrir(Guid id) => Nav.NavigateTo($"registros/{id}");
+}

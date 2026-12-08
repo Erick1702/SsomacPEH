@@ -1,0 +1,193 @@
+﻿@page "/formulario/{Id:guid}"
+@using MudBlazor
+@inject RegistroLocalService Registros
+@inject IOfflineStore Store
+@inject AuthService Auth
+@inject RelojService Reloj
+@inject SyncService Sync
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+@inject MediaService Media
+@inject IJSRuntime Js
+
+@if (_noEncontrado)
+{
+    <MudAlert Severity="Severity.Warning" Class="mt-4">
+        No se encontró este registro o su plantilla en este equipo. Sincroniza los catálogos e inténtalo de nuevo.
+    </MudAlert>
+    <MudButton Class="mt-2" OnClick="@(() => Nav.NavigateTo(""))">Volver</MudButton>
+}
+else if (_registro is null || _plantilla is null)
+{
+    <MudProgressCircular Indeterminate="true" Class="mt-6" />
+}
+else
+{
+    <MudText Typo="Typo.h6">@_registro.PlantillaNombre</MudText>
+    <MudText Typo="Typo.caption">@_registro.PlantillaCodigo · @_registro.EstadoLocal</MudText>
+
+    @if (_registro.EstadoLocal == Estados.Error)
+    {
+        <MudAlert Severity="Severity.Error" Class="my-3">
+            El servidor rechazó este registro: @_registro.UltimoError
+        </MudAlert>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Reabrir">Corregir y reenviar</MudButton>
+    }
+    else if (_registro.EstadoLocal == Estados.Observado)
+    {
+        <MudAlert Severity="Severity.Warning" Class="my-3">
+            <b>SSOMAC observó este registro@(string.IsNullOrEmpty(_registro.RevisorNombre) ? "" : $" ({_registro.RevisorNombre})")</b>
+            <div style="white-space:pre-wrap">@_registro.ComentarioRevisor</div>
+        </MudAlert>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Reabrir">Corregir y reenviar</MudButton>
+    }
+    else if (_registro.EstadoLocal == Estados.Pendiente)
+    {
+        <MudAlert Severity="Severity.Info" Class="my-3">Finalizado. Se enviará automáticamente.</MudAlert>
+    }
+    else if (_registro.EstadoLocal == Estados.Enviado)
+    {
+        <MudAlert Severity="@(_registro.EstadoServidor == "Rechazado" ? Severity.Error : Severity.Success)" Class="my-3">
+            @(_registro.EstadoServidor switch
+            {
+                "Aprobado" => "Aprobado por SSOMAC.",
+                "Rechazado" => "Rechazado por SSOMAC.",
+                "Corregido" => "Corrección enviada. Está pendiente de revisión.",
+                _ => "Enviado a SSOMAC."
+            })
+        </MudAlert>
+    }
+    else if (_registro.EstadoLocal == Estados.Borrador && !string.IsNullOrEmpty(_registro.ComentarioRevisor))
+    {
+        <MudAlert Severity="Severity.Warning" Class="my-3">
+            <b>Corrige lo que observó SSOMAC:</b>
+            <div style="white-space:pre-wrap">@_registro.ComentarioRevisor</div>
+        </MudAlert>
+    }
+
+    <DynamicForm Plantilla="_plantilla" Respuestas="_respuestas" Activos="_activos"
+                 Errores="_errores" SoloLectura="@(!Editable)" Hoy="@_hoy"
+                 RegistroId="_registro.Id"
+                 Usuario="@(Auth.Actual?.NombreCompleto ?? "")" OnCambio="AlCambiar" />
+
+    @if (_errores.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Class="my-3">
+            Hay @_errores.Count campo(s) por completar o corregir. Revisa los marcados en rojo.
+        </MudAlert>
+    }
+
+    @if (Editable)
+    {
+        <div class="d-flex gap-2 mt-4 mb-8">
+            <MudButton Variant="Variant.Outlined" FullWidth="true" OnClick="GuardarYSalir">Guardar borrador</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                       OnClick="Finalizar">Finalizar</MudButton>
+        </div>
+    }
+    else
+    {
+        <MudButton Class="mt-4 mb-8" OnClick="@(() => Nav.NavigateTo(""))">Volver</MudButton>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private RegistroLocal? _registro;
+    private JsonNode? _plantilla;
+    private JsonObject _respuestas = new();
+    private List<ActivoDto> _activos = [];
+    private List<ErrorValidacion> _errores = [];
+    private string _hoy = "";
+    private bool _noEncontrado;
+    private bool _mostrarErrores;
+    private CancellationTokenSource? _debounce;
+
+    private bool Editable => _registro?.EstadoLocal == Estados.Borrador;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var r = await Registros.ObtenerAsync(Id);
+        if (r is null || r.TecnicoId != Auth.Actual?.UsuarioId) { _noEncontrado = true; return; }
+
+        var p = await Store.GetAsync<PlantillaVigenteDto>(
+            CatalogoService.Plantillas, r.VersionPlantillaId.ToString());
+        if (p is null) { _noEncontrado = true; return; }
+
+        _plantilla = JsonNode.Parse(p.DefinicionJson);
+        _respuestas = JsonNode.Parse(r.RespuestasJson) as JsonObject ?? new JsonObject();
+        _activos = await Store.GetAllAsync<ActivoDto>(CatalogoService.Activos);
+        _hoy = await Reloj.HoyAsync();
+        _registro = r;
+    }
+
+    // Autoguardado: 800 ms después del último cambio. No se espera aquí para no frenar la interfaz.
+    private void AlCambiar()
+    {
+        if (!Editable) return;
+        if (_mostrarErrores) _errores = MotorFormulario.Validar(_plantilla!, _respuestas);
+
+        _debounce?.Cancel();
+        _debounce = new CancellationTokenSource();
+        _ = GuardarConRetardoAsync(_debounce.Token);
+    }
+
+    private async Task GuardarConRetardoAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(800, ct);
+            await Registros.GuardarBorradorAsync(_registro!, _respuestas);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task GuardarYSalir()
+    {
+        _debounce?.Cancel();
+        await Registros.GuardarBorradorAsync(_registro!, _respuestas);
+        Nav.NavigateTo("");
+    }
+
+    private async Task Finalizar()
+    {
+        _debounce?.Cancel();
+        _mostrarErrores = true;
+        _errores = MotorFormulario.Validar(_plantilla!, _respuestas);
+        if (_errores.Count > 0) return;
+
+        // Los archivos que el formulario usa deben existir en este equipo
+        var usados = MotorFormulario.IdsAdjuntos(_plantilla!, _respuestas);
+        var locales = await Media.ListarAsync(_registro!.Id);
+        if (usados.Any(u => locales.All(l => l.Id != u)))
+        {
+            Snackbar.Add("Falta una foto o firma guardada en este equipo. Vuelve a tomarla.", Severity.Error);
+            return;
+        }
+
+        // Fotos de extintores que el técnico quitó de la lista: se descartan
+        await Media.EliminarAsync(locales.Where(l => !usados.Contains(l.Id)).Select(l => l.Id));
+
+        // Corrección sin cambios: se avisa al técnico antes de reenviar lo mismo
+        if (_registro!.RespuestasObservadasJson is { } original
+            && JsonNode.DeepEquals(JsonNode.Parse(original), _respuestas))
+        {
+            var seguir = await Js.InvokeAsync<bool>("confirm",
+                "No modificaste nada desde que SSOMAC observó este registro. " +
+                "Si lo reenvías igual, probablemente vuelva a ser observado.\n\n" +
+                "¿Reenviar sin cambios?");
+            if (!seguir) return;
+        }
+
+        await Registros.FinalizarAsync(_registro!, _respuestas);
+        _ = Sync.EnviarPendientesAsync();
+        Snackbar.Add("Inspección finalizada. Se enviará cuando haya conexión.", Severity.Success);
+        Nav.NavigateTo("");
+    }
+
+    private async Task Reabrir()
+    {
+        await Registros.ReabrirAsync(_registro!);
+    }
+}

@@ -1,0 +1,126 @@
+﻿@page "/login"
+@layout LayoutVacio
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [AllowAnonymous]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using Ssomac.Backoffice.Components.Layout
+@using Ssomac.Infrastructure.Persistence
+@inject SignInManager<AppUser> SignIn
+@inject UserManager<AppUser> Users
+@inject NavigationManager Nav
+
+<PageTitle>Ingresar · SSOMAC</PageTitle>
+
+<style>
+    body {
+        font-family: Roboto, sans-serif;
+        background: #f3f4f6;
+        margin: 0;
+    }
+
+    .login-box {
+        max-width: 360px;
+        margin: 12vh auto;
+        background: #fff;
+        padding: 28px;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0,0,0,.12);
+    }
+
+        .login-box h1 {
+            font-size: 1.25rem;
+            margin: 0 0 18px;
+        }
+
+        .login-box label {
+            display: block;
+            font-size: .85rem;
+            margin-bottom: 12px;
+        }
+
+        .login-box input {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px;
+            margin-top: 4px;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+
+        .login-box button {
+            width: 100%;
+            padding: 11px;
+            border: 0;
+            border-radius: 4px;
+            background: #1565c0;
+            color: #fff;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+
+    .login-error {
+        color: #b00020;
+        font-size: .9rem;
+    }
+</style>
+
+<div class="login-box">
+    <h1>SSOMAC · Panel de revisión</h1>
+    <EditForm Model="Input" FormName="login" OnValidSubmit="Entrar" method="post">
+        <DataAnnotationsValidator />
+        <label>
+            Usuario
+            <InputText @bind-Value="Input.Usuario" autocomplete="username" />
+        </label>
+        <label>
+            Contraseña
+            <InputText type="password" @bind-Value="Input.Password" autocomplete="current-password" />
+        </label>
+        <ValidationSummary class="login-error" />
+        @if (_error is not null)
+        {
+            <p class="login-error">@_error</p>
+        }
+        <button type="submit">Entrar</button>
+    </EditForm>
+</div>
+
+@code {
+    [SupplyParameterFromForm] private InputModel Input { get; set; } = new();
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    private string? _error;
+
+    private async Task Entrar()
+    {
+        var user = await Users.FindByNameAsync(Input.Usuario.Trim());
+        if (user is null || !user.Activo) { _error = "Usuario o contraseña incorrectos."; return; }
+
+        var r = await SignIn.CheckPasswordSignInAsync(user, Input.Password, lockoutOnFailure: true);
+        if (r.IsLockedOut) { _error = "Cuenta bloqueada por intentos fallidos. Inténtalo en 15 minutos."; return; }
+        if (!r.Succeeded) { _error = "Usuario o contraseña incorrectos."; return; }
+
+        var roles = await Users.GetRolesAsync(user);
+        if (!roles.Any(x => x is Roles.Ssomac or Roles.Supervisor or Roles.Admin))
+        {
+            _error = "Tu usuario no tiene acceso al panel de revisión.";
+            return;
+        }
+
+        await SignIn.SignInAsync(user, isPersistent: false);
+        Nav.NavigateTo(Destino(), forceLoad: true);
+    }
+
+    // Solo rutas locales: evita redirecciones a sitios externos
+    private string Destino() =>
+        ReturnUrl is { Length: > 0 } u && u.StartsWith('/') && !u.StartsWith("//") && !u.StartsWith("/\\")
+            ? u : "/";
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Ingresa tu usuario.")] public string Usuario { get; set; } = "";
+        [Required(ErrorMessage = "Ingresa tu contraseña.")] public string Password { get; set; } = "";
+    }
+}

@@ -1,0 +1,84 @@
+﻿@using MudBlazor
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+
+<div class="qr-overlay">
+    <div class="qr-header">
+        <MudText Typo="Typo.subtitle1" Style="color:#fff">@Titulo</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Cerrar">Terminar</MudButton>
+    </div>
+
+    @if (_error is null)
+    {
+        <video id="@_videoId" class="qr-video" muted playsinline></video>
+    }
+    else
+    {
+        <div class="pa-4">
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        </div>
+    }
+
+    <div class="qr-footer">
+        @if (_mensaje is not null)
+        {
+            <MudAlert Severity="@(_ok ? Severity.Success : Severity.Warning)" Dense="true" Class="mb-2">@_mensaje</MudAlert>
+        }
+        <MudText Typo="Typo.caption" Style="color:#fff">Apunta la cámara al código QR. Pulsa «Terminar» cuando acabes.</MudText>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Func<string, Task<ResultadoQr>> Procesar { get; set; } = default!;
+    [Parameter] public EventCallback OnCerrar { get; set; }
+    [Parameter] public string Titulo { get; set; } = "Escanear QR";
+
+    private readonly string _videoId = $"qr-{Guid.NewGuid():N}";
+    private IJSObjectReference? _mod;
+    private DotNetObjectReference<EscanerQr>? _ref;
+    private string? _error, _mensaje;
+    private bool _ok;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _mod = await Js.InvokeAsync<IJSObjectReference>("import", "./js/qr.js");
+            _ref = DotNetObjectReference.Create(this);
+            await _mod.InvokeVoidAsync("iniciar", _videoId, _ref);
+        }
+        catch (JSException ex)
+        {
+            var linea = ex.Message.Split('\n')[0];
+            _error = linea.StartsWith("Error: ") ? linea[7..] : linea;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task AlLeer(string texto)
+    {
+        var r = await Procesar(texto);
+        _ok = r.Ok;
+        _mensaje = r.Mensaje;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private Task Cerrar() => OnCerrar.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_mod is not null)
+            {
+                await _mod.InvokeVoidAsync("detener");   // apaga la cámara
+                await _mod.DisposeAsync();
+            }
+        }
+        catch { }
+        _ref?.Dispose();
+    }
+}

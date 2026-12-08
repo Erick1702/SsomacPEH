@@ -1,0 +1,208 @@
+﻿@page "/activos"
+@attribute [Authorize(Policy = Politicas.Consulta)]
+@inject ActivosService Servicio
+@inject AuthenticationStateProvider AuthState
+@inject ISnackbar Snackbar
+
+<PageTitle>Extintores</PageTitle>
+
+<div class="d-flex align-center flex-wrap gap-2 mb-3">
+    <MudText Typo="Typo.h5">Extintores</MudText>
+    <MudSpacer />
+    @if (_puedeGestionar)
+    {
+        <MudButton Href="/activos/importar" Variant="Variant.Outlined"
+                   StartIcon="@Icons.Material.Filled.UploadFile">Importar Excel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Nuevo"
+                   StartIcon="@Icons.Material.Filled.Add">Nuevo extintor</MudButton>
+    }
+</div>
+
+<MudPaper Outlined="true" Class="pa-3 mb-3">
+    <div class="d-flex align-center flex-wrap gap-3">
+        <MudTextField T="string" Label="Buscar por código, ubicación o serie" Value="_texto"
+                      ValueChanged="CambiarTexto" Immediate="true" DebounceInterval="400"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Style="min-width:280px" />
+        <MudSwitch T="bool" Value="_inactivos" ValueChanged="CambiarInactivos" Color="Color.Primary"
+                   Label="Mostrar inactivos" />
+        <MudSpacer />
+        <MudButton Href="@UrlEtiquetas()" Target="_blank" Variant="Variant.Outlined"
+                   StartIcon="@Icons.Material.Filled.QrCode2">Etiquetas QR de esta lista</MudButton>
+    </div>
+</MudPaper>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+@if (_cargando)
+{
+    <MudProgressLinear Indeterminate="true" Class="mb-2" />
+}
+
+@if (_modo == Modo.Nuevo)
+{
+    <MudPaper Outlined="true" Class="pa-3 mb-3">
+        <MudText Typo="Typo.subtitle1" Class="mb-1">Nuevo extintor</MudText>
+        <MudText Typo="Typo.caption" Class="mb-2">El código será el texto del QR y no se podrá cambiar después.</MudText>
+        <MudTextField T="string" @bind-Value="_codigo" Label="Código (ej. EXT-006)" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+        @Formulario()
+    </MudPaper>
+}
+
+@foreach (var a in _filas)
+{
+    var fila = a;
+    <MudPaper Outlined="true" Class="pa-3 mb-2">
+        <div class="d-flex align-center flex-wrap gap-2">
+            <MudText Typo="Typo.subtitle1"><b>@a.Codigo</b></MudText>
+            <MudText Typo="Typo.body2">@(a.Ubicacion ?? "Sin ubicación")</MudText>
+            <MudSpacer />
+            @if (!a.EstaActivo)
+            {
+                <MudChip T="string" Size="Size.Small">Inactivo</MudChip>
+            }
+            @if (EtiquetaVenc(a) is { } v)
+            {
+                <MudChip T="string" Size="Size.Small" Color="v.Color">@v.Texto</MudChip>
+            }
+        </div>
+        <MudText Typo="Typo.caption">
+            Serie: @(a.Datos.Serie ?? "—") · @(a.Datos.Capacidad ?? "—") · @(a.Datos.Agente ?? "—")
+            · Vence: @(a.Vencimiento?.ToString("dd/MM/yyyy") ?? "—")
+        </MudText>
+
+        <div class="mt-2 d-flex gap-2 flex-wrap">
+            <MudButton Size="Size.Small" Href="@($"/activos/etiquetas?id={a.Id}")" Target="_blank">Etiqueta QR</MudButton>
+            @if (_puedeGestionar)
+            {
+                <MudButton Size="Size.Small" OnClick="@(() => Editar(fila))">Editar</MudButton>
+                <MudButton Size="Size.Small" Color="@(a.EstaActivo ? Color.Error : Color.Success)" Disabled="_guardando"
+                           OnClick="@(() => CambiarEstado(fila))">@(a.EstaActivo ? "Desactivar" : "Reactivar")</MudButton>
+            }
+        </div>
+
+        @if (_modo == Modo.Editar && _sel == a.Id)
+        {
+            <MudDivider Class="my-2" />
+            @Formulario()
+        }
+    </MudPaper>
+}
+
+@if (!_cargando && _filas.Count == 0)
+{
+    <MudText Typo="Typo.body2" Class="pa-4" Align="Align.Center">
+        No hay extintores con este filtro. Crea uno o importa tu Excel.
+    </MudText>
+}
+
+@code {
+    private enum Modo { Ninguno, Nuevo, Editar }
+
+    private List<FilaActivo> _filas = [];
+    private Modo _modo = Modo.Ninguno;
+    private Guid? _sel;
+    private bool _cargando, _guardando, _puedeGestionar, _inactivos;
+    private string? _error, _texto, _codigo, _ubic, _serie, _cap, _agente;
+    private DateTime? _venc, _fab;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var u = (await AuthState.GetAuthenticationStateAsync()).User;
+        _puedeGestionar = u.IsInRole(Roles.Ssomac) || u.IsInRole(Roles.Admin);
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        _cargando = true;
+        try { _filas = await Servicio.ListarAsync(new FiltroActivo(_texto, _inactivos)); }
+        catch (Exception) { _error = "No se pudo cargar la lista."; }
+        finally { _cargando = false; }
+    }
+
+    private Task CambiarTexto(string? t) { _texto = t; return Cargar(); }
+    private Task CambiarInactivos(bool v) { _inactivos = v; return Cargar(); }
+
+    private string UrlEtiquetas() =>
+        $"/activos/etiquetas?texto={Uri.EscapeDataString(_texto ?? "")}&inactivos={_inactivos.ToString().ToLowerInvariant()}";
+
+    private void Limpiar()
+    {
+        _error = null; _codigo = _ubic = _serie = _cap = _agente = null; _venc = _fab = null;
+    }
+
+    private void Cerrar() { _modo = Modo.Ninguno; _sel = null; Limpiar(); }
+    private void Nuevo() { Limpiar(); _sel = null; _modo = Modo.Nuevo; }
+
+    private void Editar(FilaActivo a)
+    {
+        Limpiar();
+        _sel = a.Id; _modo = Modo.Editar;
+        _ubic = a.Ubicacion; _serie = a.Datos.Serie; _cap = a.Datos.Capacidad; _agente = a.Datos.Agente;
+        _venc = a.Vencimiento?.ToDateTime(TimeOnly.MinValue);
+        _fab = a.Datos.Fabricacion?.ToDateTime(TimeOnly.MinValue);
+    }
+
+    private FormActivo Leer() => new(_codigo, _ubic,
+        new DatosExtintor(_serie, _cap, _agente, _fab is null ? null : DateOnly.FromDateTime(_fab.Value)),
+        _venc is null ? null : DateOnly.FromDateTime(_venc.Value));
+
+    private Task Guardar() => _modo == Modo.Nuevo
+        ? Ejecutar(u => Servicio.CrearAsync(Leer(), u), "Extintor creado.")
+        : Ejecutar(u => Servicio.ActualizarAsync(_sel!.Value, Leer(), u), "Cambios guardados.");
+
+    private Task CambiarEstado(FilaActivo a) => Ejecutar(
+        u => Servicio.CambiarEstadoAsync(a.Id, !a.EstaActivo, u), a.EstaActivo ? "Extintor desactivado." : "Extintor reactivado.");
+
+    private async Task Ejecutar(Func<System.Security.Claims.ClaimsPrincipal, Task<(bool Ok, string? Error)>> op, string exito)
+    {
+        _guardando = true;
+        _error = null;
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            var (ok, error) = await op(user);
+            if (!ok) { _error = error; return; }
+            Snackbar.Add(exito, Severity.Success);
+            Cerrar();
+            await Cargar();
+        }
+        catch (Exception) { _error = "No se pudo completar la operación. Inténtalo de nuevo."; }
+        finally { _guardando = false; }
+    }
+
+    private static (string Texto, Color Color)? EtiquetaVenc(FilaActivo a)
+    {
+        if (!a.EstaActivo || a.Vencimiento is null) return null;
+        var dias = a.Vencimiento.Value.DayNumber - Ui.HoyLima().DayNumber;
+        if (dias < 0) return ("Vencido", Color.Error);
+        if (dias <= 30) return ($"Vence en {dias} d", Color.Warning);
+        return null;
+    }
+
+    private RenderFragment Formulario() => @<div>
+        <MudTextField T="string" @bind-Value="_ubic" Label="Ubicación" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+        <MudTextField T="string" @bind-Value="_serie" Label="N° de serie" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+        <MudTextField T="string" @bind-Value="_cap" Label="Capacidad de carga (ej. 6 kg)" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+        <MudTextField T="string" @bind-Value="_agente" Label="Tipo (ej. PQS ABC)" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+        <MudDatePicker @bind-Date="_venc" Label="Fecha de vencimiento" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+        <MudDatePicker @bind-Date="_fab" Label="Fecha de fabricación" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Class="mb-2" Clearable="true" Disabled="_guardando" />
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">@_error</MudAlert>
+        }
+        <div class="d-flex gap-2">
+            <MudButton Variant="Variant.Outlined" OnClick="Cerrar" Disabled="_guardando">Cancelar</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Guardar" Disabled="_guardando">Guardar</MudButton>
+        </div>
+    </div>;
+}

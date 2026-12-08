@@ -1,0 +1,379 @@
+{
+  "codigo": "PEH-FO-012-OPE",
+  "version": 6,
+  "titulo": "Inspección de unidades vehiculares",
+  "fechaRevision": "2026-09-09",
+  "catalogos": {},
+  "reglas": [
+    {
+      "si": { "algunNo": [ "seguridad", "orden", "estado", "implementos", "documentacion", "materiales" ] },
+      "entonces": { "requeridos": [ "observaciones" ] }
+    }
+  ],
+  "secciones": [
+    {
+      "id": "cabecera",
+      "titulo": "Datos generales",
+      "campos": [
+        {
+          "id": "placa",
+          "tipo": "activo",
+          "tipoActivo": "Vehiculo",
+          "etiqueta": "Placa del vehículo",
+          "escanerQr": true,
+          "requerido": true
+        },
+        {
+          "id": "km",
+          "tipo": "numero",
+          "etiqueta": "Kilometraje (km)",
+          "requerido": true,
+          "min": 0
+        },
+        {
+          "id": "lugar",
+          "tipo": "texto",
+          "etiqueta": "Lugar de inspección",
+          "requerido": true
+        },
+        {
+          "id": "extintor",
+          "tipo": "texto",
+          "etiqueta": "Extintor (N.º)",
+          "origen": "activo.datos.extintor"
+        },
+        {
+          "id": "extintorVence",
+          "tipo": "fecha",
+          "etiqueta": "Vencimiento del extintor",
+          "origen": "activo.datos.extintorVence"
+        },
+        {
+          "id": "conductor",
+          "tipo": "usuarioActual",
+          "etiqueta": "Conductor",
+          "soloLectura": true
+        },
+        {
+          "id": "fecha",
+          "tipo": "fecha",
+          "etiqueta": "Fecha",
+          "valorInicial": "hoy",
+          "requerido": true
+        },
+        {
+          "id": "hora",
+          "tipo": "hora",
+          "etiqueta": "Hora",
+          "valorInicial": "ahora",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "id": "sec-seguridad",
+      "titulo": "Seguridad primero",
+      "campos": [
+        {
+          "id": "seguridad",
+          "tipo": "checklist",
+          "requerido": true,
+          "items": [
+            {
+              "id": "s1",
+              "texto": "Los materiales están asegurados correctamente"
+            },
+            {
+              "id": "s2",
+              "texto": "Usted está en adecuado estado de salud física y mental para conducir"
+            },
+            {
+              "id": "s3",
+              "texto": "El vehículo tiene las condiciones adecuadas para operar"
+            },
+            {
+              "id": "s4",
+              "texto": "Cuenta con EPP completo (zapatos de seguridad, uniforme completo, chaleco reflectivo, casco, mascarilla)"
+            }
+          ]
+        },
+        {
+          "id": "cascos",
+          "tipo": "numero",
+          "etiqueta": "Número de cascos en su unidad",
+          "requerido": true,
+          "min": 0,
+          "max": 20
+        }
+      ]
+    },
+    {
+      "id": "sec-orden",
+      "titulo": "Requisitos de orden y limpieza",
+      "campos": [
+        {
+          "id": "orden",
+          "tipo": "checklist",
+          "requerido": true,
+          "items": [
+            {
+              "id": "o1",
+              "texto": "Orden y limpieza en el interior del vehículo"
+            },
+            {
+              "id": "o2",
+              "texto": "Sin contaminación interna en techo y paredes laterales"
+            },
+            {
+              "id": "o3",
+              "texto": "Buen estado del interior de la cabina: asientos, fundas, autoradio, timón, alfombras, freno de mano, pedales, palanca de cambios, tableros, botones, cajuela, chapas, tapasol"
+            },
+            {
+              "id": "o4",
+              "texto": "Lados del vehículo (libres de deformaciones)"
+            },
+            {
+              "id": "o5",
+              "texto": "Libre de olores extraños (caucho, hidrocarburos, etc.)"
+            },
+            {
+              "id": "o6",
+              "texto": "Libre de contaminación (humedad, grasa, óxido, etc.)"
+            },
+            {
+              "id": "o7",
+              "texto": "Piso del vehículo (libre de agujeros, óxido y suciedad)"
+            },
+            {
+              "id": "o8",
+              "texto": "Puerta sin deformaciones"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-estado",
+      "titulo": "Estado del vehículo",
+      "campos": [
+        {
+          "id": "estado",
+          "tipo": "checklist",
+          "requerido": true,
+          "items": [
+            {
+              "id": "e1",
+              "texto": "Sistema de iluminación: faros delanteros y traseros"
+            },
+            {
+              "id": "e2",
+              "texto": "Sistema de frenos"
+            },
+            {
+              "id": "e3",
+              "texto": "Espejos retrovisores exteriores"
+            },
+            {
+              "id": "e4",
+              "texto": "Bocina (claxon)"
+            },
+            {
+              "id": "e5",
+              "texto": "Neumáticos (profundidad de cocadas)"
+            },
+            {
+              "id": "e6",
+              "texto": "Parabrisas (lunas sin rajaduras, pluma limpiaparabrisas)"
+            },
+            {
+              "id": "e7",
+              "texto": "Cinturón de seguridad (todos los asientos)"
+            },
+            {
+              "id": "e8",
+              "texto": "Placas del vehículo (dos placas)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-implementos",
+      "titulo": "Implementos de seguridad",
+      "campos": [
+        {
+          "id": "implementos",
+          "tipo": "checklist",
+          "requerido": true,
+          "items": [
+            {
+              "id": "i1",
+              "texto": "Conos de seguridad (cuatro)"
+            },
+            {
+              "id": "i2",
+              "texto": "Llanta de repuesto"
+            },
+            {
+              "id": "i3",
+              "texto": "Extintor de PQS (6 kg) vigente"
+            },
+            {
+              "id": "i4",
+              "texto": "Llave de ruedas tipo L"
+            },
+            {
+              "id": "i5",
+              "texto": "Gata mecánica"
+            },
+            {
+              "id": "i6",
+              "texto": "Barra para conos"
+            },
+            {
+              "id": "i7",
+              "texto": "Soga para remolque"
+            },
+            {
+              "id": "i8",
+              "texto": "Cable de batería"
+            },
+            {
+              "id": "i9",
+              "texto": "Botiquín completo"
+            },
+            {
+              "id": "i10",
+              "texto": "Kit antiderrame"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-documentacion",
+      "titulo": "Documentación vehicular",
+      "campos": [
+        {
+          "id": "documentacion",
+          "tipo": "checklist",
+          "requerido": true,
+          "opciones": [ "SI", "NO", "NA" ],
+          "items": [
+            {
+              "id": "d1",
+              "texto": "Tarjeta de propiedad del vehículo"
+            },
+            {
+              "id": "d2",
+              "texto": "Inspección técnica vehicular (revisión técnica)"
+            },
+            {
+              "id": "d3",
+              "texto": "Tarjeta SOAT"
+            },
+            {
+              "id": "d4",
+              "texto": "Licencia de conducir"
+            },
+            {
+              "id": "d5",
+              "texto": "Inspección anual GNV"
+            },
+            {
+              "id": "d6",
+              "texto": "Inspección anual GLP"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-materiales",
+      "titulo": "Materiales del vehículo",
+      "campos": [
+        {
+          "id": "materiales",
+          "tipo": "checklist",
+          "requerido": true,
+          "items": [
+            {
+              "id": "m1",
+              "texto": "Maleta de herramientas"
+            },
+            {
+              "id": "m2",
+              "texto": "Maleta de repuestos"
+            },
+            {
+              "id": "m3",
+              "texto": "Jabas"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-danos",
+      "titulo": "Desperfectos y observaciones",
+      "campos": [
+        {
+          "id": "desperfectos",
+          "tipo": "diagrama",
+          "max": 30,
+          "etiqueta": "Marca los desperfectos antes de iniciar el viaje (golpes, choques, raspones, abolladuras)",
+          "vistas": [
+            {
+              "id": "piloto",
+              "nombre": "Lado del piloto",
+              "imagen": "img/vehiculo/piloto.png"
+            },
+            {
+              "id": "copiloto",
+              "nombre": "Lado del copiloto",
+              "imagen": "img/vehiculo/copiloto.png"
+            },
+            {
+              "id": "superior",
+              "nombre": "Vista superior",
+              "imagen": "img/vehiculo/superior.png"
+            },
+            {
+              "id": "posterior",
+              "nombre": "Parte posterior",
+              "imagen": "img/vehiculo/posterior.png"
+            },
+            {
+              "id": "frontal",
+              "nombre": "Parte frontal",
+              "imagen": "img/vehiculo/frontal.png"
+            }
+          ]
+        },
+        {
+          "id": "fotos",
+          "tipo": "foto",
+          "etiqueta": "Fotografías (de ser el caso)",
+          "maximo": 6
+        },
+        {
+          "id": "observaciones",
+          "tipo": "textoLargo",
+          "etiqueta": "Observaciones"
+        }
+      ]
+    },
+    {
+      "id": "cierre",
+      "titulo": "Cierre",
+      "campos": [
+        {
+          "id": "firmaConductor",
+          "tipo": "firma",
+          "etiqueta": "Firma del conductor",
+          "requerido": true
+        }
+      ]
+    }
+  ]
+}

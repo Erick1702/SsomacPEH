@@ -1,0 +1,49 @@
+﻿@page "/login"
+@using MudBlazor
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<MudPaper Class="pa-4 mt-8" Elevation="2">
+    <MudText Typo="Typo.h5" Class="mb-4">Iniciar sesión</MudText>
+
+    @if (Auth.MensajeSesion is not null)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-3">@Auth.MensajeSesion</MudAlert>
+    }
+
+    <MudTextField @bind-Value="_usuario" Label="Usuario" Variant="Variant.Outlined" Class="mb-3" />
+    <MudTextField @bind-Value="_password" Label="Contraseña" InputType="InputType.Password"
+                  Variant="Variant.Outlined" Class="mb-3" />
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+    }
+
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+               Disabled="_cargando" OnClick="Entrar">
+        @(_cargando ? "Ingresando..." : "Entrar")
+    </MudButton>
+</MudPaper>
+
+@code {
+    private string _usuario = "";
+    private string _password = "";
+    private string? _error;
+    private bool _cargando;
+
+    protected override void OnInitialized()
+    {
+        if (Auth.EstaAutenticado) Nav.NavigateTo("");
+    }
+
+    private async Task Entrar()
+    {
+        _error = null;
+        _cargando = true;
+        var (ok, error) = await Auth.LoginAsync(_usuario, _password);
+        _cargando = false;
+
+        if (ok) Nav.NavigateTo(""); else _error = error;
+    }
+}

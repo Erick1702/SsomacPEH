@@ -1,0 +1,159 @@
+﻿@page "/acciones"
+@attribute [Authorize(Policy = Politicas.Consulta)]
+@inject AccionesService Servicio
+@inject AuthenticationStateProvider AuthState
+@inject ISnackbar Snackbar
+
+<PageTitle>Acciones correctivas</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-3">Acciones correctivas</MudText>
+
+<MudSelect T="FiltroAccion" Label="Mostrar" Value="_filtro" ValueChanged="CambiarFiltro"
+           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" Style="max-width:260px">
+    <MudSelectItem T="FiltroAccion" Value="FiltroAccion.Abiertas">Abiertas</MudSelectItem>
+    <MudSelectItem T="FiltroAccion" Value="FiltroAccion.Vencidas">Vencidas</MudSelectItem>
+    <MudSelectItem T="FiltroAccion" Value="FiltroAccion.Cerradas">Cerradas</MudSelectItem>
+    <MudSelectItem T="FiltroAccion" Value="FiltroAccion.Todas">Todas</MudSelectItem>
+</MudSelect>
+
+@if (_cargando)
+{
+    <MudProgressLinear Indeterminate="true" Class="mb-2" />
+}
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-2">@_error</MudAlert>
+}
+
+<MudText Typo="Typo.caption" Class="mb-2">@_filas.Count acción(es)</MudText>
+
+@foreach (var a in _filas)
+{
+    var fila = a;
+    <MudPaper Outlined="true" Class="pa-3 mb-2">
+        <div class="d-flex align-center flex-wrap gap-2">
+            <MudChip T="string" Size="Size.Small" Color="Ui.ColorClasif(a.Clasificacion)">@a.Clasificacion</MudChip>
+            <MudText Typo="Typo.subtitle2">@a.Activo</MudText>
+            <MudText Typo="Typo.caption">@(a.Lugar ?? "Sin lugar") · @a.Tecnico</MudText>
+            <MudSpacer />
+            @if (a.Vencida)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Error">Vencida</MudChip>
+            }
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@TextoEstado(a.Estado)</MudChip>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(a.Descripcion))
+        {
+            <MudText Typo="Typo.body2" Class="mt-1">@a.Descripcion</MudText>
+        }
+        <MudText Typo="Typo.caption" Color="@(a.Vencida ? Color.Error : Color.Default)">
+            Límite: @Ui.Fecha(a.LimiteUtc) · Responsable: @(a.Responsable ?? "sin asignar")
+        </MudText>
+        @if (a.Estado == EstadoAccion.Cerrada)
+        {
+            <MudText Typo="Typo.caption" Style="display:block">
+                Cerrada el @(a.CierreUtc is { } c ? Ui.Fecha(c) : "—"): @a.NotaCierre
+            </MudText>
+        }
+
+        <div class="mt-2 d-flex gap-2">
+            <MudButton Size="Size.Small" Href="@($"/registros/{a.RegistroId}")">Ver registro</MudButton>
+            @if (_puedeGestionar && a.Estado != EstadoAccion.Cerrada)
+            {
+                <MudButton Size="Size.Small" OnClick="@(() => Abrir(fila))">
+                    @(_abierta == a.Id ? "Cerrar panel" : "Gestionar")
+                </MudButton>
+            }
+        </div>
+
+        @if (_abierta == a.Id)
+        {
+            <MudDivider Class="my-2" />
+            <MudTextField T="string" @bind-Value="_responsable" Label="Responsable" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Disabled="_guardando" Class="mb-2" />
+            <div class="d-flex gap-2 mb-3">
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_guardando"
+                           OnClick="@(() => Asignar(fila))">Guardar responsable</MudButton>
+                @if (a.Estado == EstadoAccion.Abierta)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_guardando"
+                               OnClick="@(() => Iniciar(fila))">Marcar en proceso</MudButton>
+                }
+            </div>
+            <MudTextField T="string" @bind-Value="_nota" Lines="2" Label="Cómo se resolvió (obligatorio para cerrar)"
+                          Variant="Variant.Outlined" Disabled="_guardando" Class="mb-2" />
+            <MudButton Variant="Variant.Filled" Color="Color.Success" Disabled="_guardando"
+                       OnClick="@(() => Cerrar(fila))">Cerrar acción</MudButton>
+        }
+    </MudPaper>
+}
+
+@if (!_cargando && _filas.Count == 0)
+{
+    <MudText Typo="Typo.body2" Class="pa-4" Align="Align.Center">No hay acciones con este filtro.</MudText>
+}
+
+@code {
+    private List<FilaAccion> _filas = [];
+    private FiltroAccion _filtro = FiltroAccion.Abiertas;
+    private bool _cargando, _guardando, _puedeGestionar;
+    private string? _error, _responsable, _nota;
+    private Guid? _abierta;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var u = (await AuthState.GetAuthenticationStateAsync()).User;
+        _puedeGestionar = u.IsInRole(Roles.Ssomac) || u.IsInRole(Roles.Admin);
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        _cargando = true;
+        _error = null;
+        try { _filas = await Servicio.ListarAsync(_filtro); }
+        catch (Exception) { _error = "No se pudieron cargar las acciones. Inténtalo de nuevo."; }
+        finally { _cargando = false; }
+    }
+
+    private Task CambiarFiltro(FiltroAccion f) { _filtro = f; _abierta = null; return Cargar(); }
+
+    private void Abrir(FilaAccion a)
+    {
+        if (_abierta == a.Id) { _abierta = null; return; }
+        _abierta = a.Id;
+        _responsable = a.Responsable;
+        _nota = null;
+        _error = null;
+    }
+
+    private Task Asignar(FilaAccion a) => Ejecutar(u => Servicio.AsignarAsync(a.Id, _responsable, u), "Responsable guardado.");
+    private Task Iniciar(FilaAccion a) => Ejecutar(u => Servicio.IniciarAsync(a.Id, u), "Acción en proceso.");
+    private Task Cerrar(FilaAccion a) => Ejecutar(u => Servicio.CerrarAsync(a.Id, _nota, u), "Acción cerrada.");
+
+    private async Task Ejecutar(Func<System.Security.Claims.ClaimsPrincipal, Task<(bool Ok, string? Error)>> operacion, string exito)
+    {
+        _guardando = true;
+        _error = null;
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            var (ok, error) = await operacion(user);
+            if (!ok) _error = error;
+            else
+            {
+                Snackbar.Add(exito, Severity.Success);
+                _abierta = null;
+            }
+            await Cargar();
+        }
+        catch (Exception) { _error = "No se pudo guardar. Inténtalo de nuevo."; }
+        finally { _guardando = false; }
+    }
+
+    private static string TextoEstado(EstadoAccion e) => e switch
+    {
+        EstadoAccion.EnProceso => "En proceso",
+        _ => e.ToString()
+    };
+}

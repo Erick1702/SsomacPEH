@@ -1,0 +1,39 @@
+﻿@inherits LayoutComponentBase
+
+<MudThemeProvider />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Dense="true">
+        <MudText Typo="Typo.h6">SSOMAC · Revisión</MudText>
+        <MudButton Href="/" Color="Color.Inherit" Class="ml-4">Bandeja</MudButton>
+        <MudButton Href="/acciones" Color="Color.Inherit">Acciones</MudButton>
+        <AuthorizeView Roles="Admin">
+            <MudButton Href="/usuarios" Color="Color.Inherit">Usuarios</MudButton>
+        </AuthorizeView>
+        <MudButton Href="/activos" Color="Color.Inherit">Extintores</MudButton>
+        <MudButton Href="/vencimientos" Color="Color.Inherit">Vencimientos</MudButton>
+        <MudButton Href="/vehiculos" Color="Color.Inherit">Vehículos</MudButton>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized>
+                <MudText Typo="Typo.body2" Class="mr-3">@context.User.Identity?.Name</MudText>
+                <form method="post" action="/cuenta/salir">
+                    <MudButton ButtonType="ButtonType.Submit" Color="Color.Inherit"
+                               StartIcon="@Icons.Material.Filled.Logout">Salir</MudButton>
+                </form>
+            </Authorized>
+        </AuthorizeView>
+    </MudAppBar>
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="my-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+<div id="blazor-error-ui" style="display:none;position:fixed;bottom:0;left:0;right:0;padding:.6rem 1rem;background:#ffe9e9;z-index:2000">
+    Ocurrió un error inesperado. <a href="" class="reload">Recargar</a>
+</div>

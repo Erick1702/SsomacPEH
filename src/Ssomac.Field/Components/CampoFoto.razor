@@ -1,0 +1,120 @@
+﻿@using MudBlazor
+@implements IAsyncDisposable
+@inject MediaService Media
+
+<MudText Typo="Typo.body2" Class="mb-1">@Etiqueta (@Ids.Count/@Maximo)</MudText>
+
+<div class="d-flex flex-wrap gap-2 mb-2">
+    @foreach (var id in Ids)
+    {
+        var fotoId = id;
+        <div style="position:relative">
+            @if (_urls.GetValueOrDefault(fotoId) is { } url)
+            {
+                <img src="@url" alt="Foto" style="width:96px;height:96px;object-fit:cover;border-radius:6px" />
+            }
+            else
+            {
+                <div style="width:96px;height:96px;border-radius:6px;background:#ddd"></div>
+            }
+            @if (!Ctx.SoloLectura)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Color="Color.Error"
+                               Style="position:absolute;top:0;right:0;background:#fffc"
+                               OnClick="@(() => Quitar(fotoId))" />
+            }
+        </div>
+    }
+</div>
+
+@if (!Ctx.SoloLectura && Ids.Count < Maximo)
+{
+    <label for="@_inputId" class="foto-btn">
+        <MudIcon Icon="@Icons.Material.Filled.PhotoCamera" Size="Size.Small" /> Tomar foto
+    </label>
+    <input id="@_inputId" type="file" accept="image/*" capture="environment"
+           style="display:none" @onchange="AlElegir" />
+}
+
+@if (_error is not null)
+{
+    <MudText Color="Color.Error" Typo="Typo.caption">@_error</MudText>
+}
+else if (MensajeError is not null)
+{
+    <MudText Color="Color.Error" Typo="Typo.caption">@MensajeError</MudText>
+}
+<div class="mb-3"></div>
+
+@code {
+    [CascadingParameter] public ContextoFormulario Ctx { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonNode Campo { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonObject Datos { get; set; } = default!;
+    [Parameter, EditorRequired] public string Ruta { get; set; } = "";
+
+    private readonly string _inputId = $"foto-{Guid.NewGuid():N}";
+    private readonly Dictionary<string, string?> _urls = [];
+    private string? _error;
+
+    private string Id => Campo.Str("id")!;
+    private string Etiqueta => Campo.Str("etiqueta") ?? "Fotos";
+    private int Maximo => Campo.Int("maximo") ?? 3;
+    private string? MensajeError => Ctx.Errores.FirstOrDefault(e => e.Ruta == Ruta)?.Mensaje;
+
+    private List<string> Ids => Datos[Id] is JsonArray a
+        ? a.Select(x => x?.GetValue<string>()).Where(s => s is not null).Select(s => s!).ToList()
+        : [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var ids = Ids;
+        foreach (var id in ids.Where(i => !_urls.ContainsKey(i)))
+            _urls[id] = await Media.UrlAsync(id);
+
+        foreach (var viejo in _urls.Keys.Except(ids).ToList())
+        {
+            if (_urls[viejo] is { } u) await Media.LiberarUrlAsync(u);
+            _urls.Remove(viejo);
+        }
+    }
+
+    private async Task AlElegir(ChangeEventArgs _)
+    {
+        _error = null;
+        var id = Guid.CreateVersion7();
+        try
+        {
+            if (!await Media.GuardarFotoAsync(_inputId, id, Ctx.RegistroId, Ruta)) return;
+        }
+        catch (JSException)
+        {
+            _error = "No se pudo procesar la foto. Inténtalo de nuevo.";
+            return;
+        }
+
+        if (Datos[Id] is not JsonArray arr) { arr = new JsonArray(); Datos[Id] = arr; }
+        arr.Add(id.ToString());
+        _urls[id.ToString()] = await Media.UrlAsync(id.ToString());
+        await Ctx.Cambio();
+    }
+
+    private async Task Quitar(string id)
+    {
+        if (Datos[Id] is JsonArray arr)
+        {
+            var nodo = arr.FirstOrDefault(x => x?.GetValue<string>() == id);
+            if (nodo is not null) arr.Remove(nodo);
+        }
+        if (Guid.TryParse(id, out var g)) await Media.EliminarAsync([g]);
+        if (_urls.Remove(id, out var url) && url is not null) await Media.LiberarUrlAsync(url);
+        await Ctx.Cambio();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var u in _urls.Values.Where(u => u is not null))
+        {
+            try { await Media.LiberarUrlAsync(u!); } catch { }
+        }
+    }
+}

@@ -1,0 +1,60 @@
+﻿@using MudBlazor
+@inject IJSRuntime Js
+
+@if (!string.IsNullOrEmpty(Campo.Str("etiqueta")))
+{
+    <MudText Typo="Typo.subtitle2">@Campo.Str("etiqueta")</MudText>
+}
+<MudText Typo="Typo.caption" Class="mb-1">Respondidos: @Respondidos de @Items.Count</MudText>
+@if (MensajeError is not null)
+{
+    <MudText Color="Color.Error" Typo="Typo.caption">@MensajeError</MudText>
+}
+
+@foreach (var it in Items)
+{
+    var itemId = it.Str("id")!;
+    var actual = Respuestas?.Str(itemId);
+    <div class="chk-item @(ConError && actual is null ? "chk-falta" : "")">
+        <div class="chk-texto">@it.Str("texto")</div>
+        <div class="chk-botones">
+            @foreach (var op in Opciones)
+            {
+                var opcion = op;
+                <MudButton Size="Size.Small" Disabled="Bloqueado"
+                           Variant="@(actual == opcion ? Variant.Filled : Variant.Outlined)"
+                           Color="@ColorDe(opcion)"
+                           OnClick="@(() => Elegir(itemId, opcion))">@opcion</MudButton>
+            }
+        </div>
+    </div>
+}
+<div class="mb-3"></div>
+
+@code {
+    [CascadingParameter] public ContextoFormulario Ctx { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonNode Campo { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonObject Datos { get; set; } = default!;
+    [Parameter, EditorRequired] public string Ruta { get; set; } = "";
+
+    private string Id => Campo.Str("id")!;
+    private bool Bloqueado => Ctx.SoloLectura || Campo.Bool("soloLectura");
+    private string[] Opciones => MotorFormulario.Opciones(Campo);
+    private List<JsonNode> Items => Campo.Arr("items").OfType<JsonNode>().ToList();
+    private JsonObject? Respuestas => Datos[Id] as JsonObject;
+    private string? MensajeError => Ctx.Errores.FirstOrDefault(e => e.Ruta == Ruta)?.Mensaje;
+    private bool ConError => MensajeError is not null;
+    private int Respondidos => Items.Count(i => Respuestas?.Str(i.Str("id")!) is { } r && Opciones.Contains(r));
+
+    private static Color ColorDe(string op) => op switch
+    {
+        "SI" => Color.Success, "NO" => Color.Error, _ => Color.Default
+    };
+
+    private async Task Elegir(string itemId, string opcion)
+    {
+        if (Datos[Id] is not JsonObject r) { r = new JsonObject(); Datos[Id] = r; }
+        r[itemId] = opcion;
+        await Ctx.Cambio();
+    }
+}

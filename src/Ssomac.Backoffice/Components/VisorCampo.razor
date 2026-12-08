@@ -1,0 +1,205 @@
+﻿@using System.Globalization
+
+@if (!Oculto)
+{
+    switch (Tipo)
+    {
+        case "repetidor":
+            <MudText Typo="Typo.subtitle2" Class="mt-3 mb-1">@Etiqueta (@Items.Count)</MudText>
+            @for (var i = 0; i < Items.Count; i++)
+            {
+                if (Items[i] is JsonObject item)
+                {
+                    <MudPaper Outlined="true" Class="pa-3 mb-3">
+                        <MudText Typo="Typo.subtitle2" Class="mb-2">@Etiqueta @(i + 1)</MudText>
+                        @foreach (var hijo in Campo.Arr("campos").OfType<JsonNode>())
+                        {
+                            <VisorCampo Campo="hijo" Datos="item" Ctx="Ctx" />
+                        }
+                    </MudPaper>
+                }
+            }
+            break;
+
+        case "multiseleccion":
+            <div class="mb-2">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Etiqueta</MudText>
+                @foreach (var linea in LineasMultiseleccion)
+                {
+                    <MudText Typo="Typo.body2">• @linea</MudText>
+                }
+            </div>
+            break;
+
+        case "seleccion":
+            <div class="mb-2">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Etiqueta</MudText>
+                <div>
+                    <MudChip T="string" Size="Size.Small" Color="ColorSeleccion">@TextoSeleccion</MudChip>
+                </div>
+            </div>
+            break;
+
+        case "foto":
+        case "firma":
+            <div class="mb-2">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Etiqueta</MudText>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var idf in IdsArchivos)
+                    {
+                        @if (Guid.TryParse(idf, out var g) && Ctx.Adjuntos.Contains(g))
+                        {
+                            var alto = Tipo == "firma" ? 110 : 140;
+                            <a href="/archivos/@Ctx.RegistroId/@idf" target="_blank" rel="noopener">
+                                <img src="/archivos/@Ctx.RegistroId/@idf" alt="@Etiqueta"
+                                     style="height:@(alto)px;max-width:100%;object-fit:contain;border:1px solid #ccc;border-radius:6px;background:#fff" />
+                            </a>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Error">Archivo no recibido</MudText>
+                        }
+                    }
+                    @if (IdsArchivos.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2">—</MudText>
+                    }
+                </div>
+            </div>
+            break;
+
+        case "checklist":
+            <div class="mb-3">
+                @foreach (var it in Campo.Arr("items").OfType<JsonNode>())
+                {
+                    var r = (Valor as JsonObject)?.Str(it.Str("id")!);
+                    <div class="d-flex align-center gap-2 py-1" style="border-bottom:1px solid #eee">
+                        <MudText Typo="Typo.body2" Style="flex:1">@it.Str("texto")</MudText>
+                        <MudChip T="string" Size="Size.Small" Color="ColorChk(r)">@(r ?? "—")</MudChip>
+                    </div>
+                }
+            </div>
+            break;
+
+        case "diagrama":
+            <div class="mb-2">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Etiqueta</MudText>
+                @if (Marcas.Count == 0)
+                {
+                    <MudText Typo="Typo.body2">Sin desperfectos marcados.</MudText>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap gap-3 mb-2">
+                        @foreach (var v in Campo.Arr("vistas").OfType<JsonNode>().Where(v => Marcas.Any(m => m.Vista == v.Str("id"))))
+                        {
+                            <div style="width:260px">
+                                <MudText Typo="Typo.caption">@v.Str("nombre")</MudText>
+                                <div style="position:relative;border:1px solid #ccc;background:#fff">
+                                    <img src="/@v.Str("imagen")" alt="@v.Str("nombre")" style="width:100%;display:block" />
+                                    @foreach (var m in Marcas.Where(m => m.Vista == v.Str("id")))
+                                    {
+                                        <span style="@EstiloMarca(m)">@m.N</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    @foreach (var m in Marcas)
+                    {
+                        <MudText Typo="Typo.body2">@m.N. @NombreVista(m.Vista)@(string.IsNullOrWhiteSpace(m.Nota) ? "" : $": {m.Nota}")</MudText>
+                    }
+                }
+            </div>
+            break;
+
+        default:
+            <div class="mb-2">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Etiqueta</MudText>
+                <MudText Typo="Typo.body2" Style="white-space:pre-wrap">@TextoSimple</MudText>
+            </div>
+            break;
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public JsonNode Campo { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonObject Datos { get; set; } = default!;
+    [Parameter, EditorRequired] public ContextoVisor Ctx { get; set; } = default!;
+
+    private string Id => Campo.Str("id")!;
+    private string Tipo => Campo.Str("tipo") ?? "texto";
+    private string Etiqueta => MotorFormulario.Etiqueta(Campo);
+    private JsonNode? Valor => Datos[Id];
+    private JsonArray Items => Valor as JsonArray ?? new JsonArray();
+
+    private record Marca(int N, string Vista, double X, double Y, string? Nota);
+
+    private List<Marca> Marcas => Items.OfType<JsonObject>().Select((m, i) => new Marca(i + 1,
+            m.Str("vista") ?? "",
+            m["x"]?.GetValue<double>() ?? 0, m["y"]?.GetValue<double>() ?? 0, m.Str("nota"))).ToList();
+
+    private string NombreVista(string id) =>
+        Campo.Arr("vistas").OfType<JsonNode>().FirstOrDefault(v => v.Str("id") == id)?.Str("nombre") ?? id;
+
+    private static string EstiloMarca(Marca m) =>
+        $"position:absolute;left:{(m.X * 100).ToString("0.##", CultureInfo.InvariantCulture)}%;" +
+        $"top:{(m.Y * 100).ToString("0.##", CultureInfo.InvariantCulture)}%;transform:translate(-50%,-50%);" +
+        "width:20px;height:20px;border-radius:50%;background:#d32f2f;color:#fff;font-size:11px;" +
+        "display:flex;align-items:center;justify-content:center;border:1px solid #fff";
+
+    private static Color ColorChk(string? r) => r switch
+    {
+        "SI" => Color.Success,
+        "NO" => Color.Error,
+        _ => Color.Default
+    };
+
+    // Los campos opcionales vacíos no ocupan espacio; fotos y firma siempre se muestran
+    private bool Oculto =>
+    Tipo is not ("repetidor" or "foto" or "firma" or "checklist" or "diagrama")
+    && Valor.EstaVacio() && !Campo.Bool("requerido");
+
+    private JsonArray Catalogo =>
+        Ctx.Catalogos?[Campo.Str("catalogo") ?? ""] as JsonArray ?? new JsonArray();
+
+    private JsonNode? Opcion(string codigo) =>
+        Catalogo.OfType<JsonNode>().FirstOrDefault(o => o["codigo"]?.ToString() == codigo);
+
+    private IEnumerable<string> LineasMultiseleccion =>
+        Items.Select(x => x?.ToString() ?? "").Where(c => c.Length > 0).Select(c =>
+            Opcion(c) is { } o ? $"{c}. {o.Str("texto")}" : c);
+
+    private string TextoSeleccion
+    {
+        get
+        {
+            var c = Datos.Str(Id) ?? "";
+            return Opcion(c) is { } o
+                ? $"{c} · {o.Str("nombre")}" + (o.Int("plazoHoras") is { } h ? $" ({(h <= 72 ? $"{h} h" : $"{h / 24} días")})" : "")
+                : c;
+        }
+    }
+
+    private Color ColorSeleccion =>
+        Datos.Str(Id) is { Length: 1 } c && "ABC".Contains(c[0]) ? Ui.ColorClasif(c[0]) : Color.Default;
+
+    private string TextoSimple => Tipo switch
+    {
+        "fecha" => DateOnly.TryParseExact(Datos.Str(Id), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                       DateTimeStyles.None, out var f)
+                   ? f.ToString("dd/MM/yyyy") : Datos.Str(Id) ?? "—",
+        "activo" => Guid.TryParse(Datos.Str(Id), out var g) && Ctx.Activos.TryGetValue(g, out var t) ? t : "—",
+        _ => Datos.Str(Id) is { Length: > 0 } s ? s : "—"
+    };
+
+    private List<string> IdsArchivos
+    {
+        get
+        {
+            if (Tipo == "firma") return Datos.Str(Id) is { Length: > 0 } f ? [f] : [];
+            return Items.Select(x => x is JsonValue v && v.TryGetValue<string>(out var s) ? s : null)
+                        .Where(s => s is not null).Select(s => s!).ToList();
+        }
+    }
+}

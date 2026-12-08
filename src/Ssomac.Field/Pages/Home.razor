@@ -1,0 +1,287 @@
+﻿@page "/"
+@using MudBlazor
+@implements IDisposable
+@inject AuthService Auth
+@inject ConnectivityService Red
+@inject CatalogoService Catalogo
+@inject RegistroLocalService Registros
+@inject SyncService Sync
+@inject IOfflineStore Store
+@inject RelojService Reloj
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h6" Class="mb-1">Hola, @Auth.Actual?.NombreCompleto</MudText>
+<MudText Typo="Typo.caption" Class="mb-3">
+    Catálogos: @_plantillas.Count formato(s), @_activos activo(s) · Última sincronización: @_ultima
+</MudText>
+
+<MudButton Variant="Variant.Outlined" FullWidth="true" Class="mb-3"
+           Disabled="@(_sincronizando || !Red.HayConexion)" OnClick="SincronizarCatalogos">
+    @(_sincronizando ? "Sincronizando..." : "Sincronizar catálogos")
+</MudButton>
+
+@if (!Red.HayConexion)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">
+        Sin conexión. Puedes trabajar con los catálogos ya descargados.
+    </MudAlert>
+}
+
+@if (_observados > 0)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">
+        SSOMAC devolvió @_observados registro(s) para corregir. Búscalos abajo en «Mis registros».
+    </MudAlert>
+}
+
+@if (Sync.RequiereLogin)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">
+        Tu sesión venció y hay registros por enviar. Inicia sesión con internet para enviarlos
+        (no se pierde nada).
+        <MudButton Size="Size.Small" Class="ml-2" OnClick="VolverALogin">Iniciar sesión</MudButton>
+    </MudAlert>
+}
+else if (_pendientes > 0)
+{
+    <MudAlert Severity="Severity.Info" Class="mb-3">
+        @_pendientes registro(s) pendiente(s) de envío.
+        <MudButton Size="Size.Small" Class="ml-2" Disabled="@(Sync.Sincronizando || !Red.HayConexion)"
+                   OnClick="EnviarAhora">@(Sync.Sincronizando ? "Enviando..." : "Enviar ahora")</MudButton>
+    </MudAlert>
+}
+
+<MudText Typo="Typo.subtitle1" Class="mt-4 mb-2">Nueva inspección</MudText>
+@foreach (var p in _plantillas)
+{
+    var plantilla = p;
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mb-2"
+               Disabled="@(_activos == 0)" OnClick="@(() => Nueva(plantilla))">@p.Nombre</MudButton>
+}
+@if (_activos == 0 || _plantillas.Count == 0)
+{
+    <MudText Typo="Typo.caption">Sincroniza los catálogos para poder iniciar inspecciones.</MudText>
+}
+
+<MudText Typo="Typo.subtitle1" Class="mt-4 mb-2">Mis registros</MudText>
+<MudButton Size="Size.Small" Class="mb-2" Disabled="@(!Red.HayConexion)"
+           OnClick="@(() => Sync.ActualizarEstadosAsync(true))">Actualizar estados</MudButton>
+@if (_registros.Count == 0)
+{
+    <MudText Typo="Typo.caption">Aún no hay registros en este equipo.</MudText>
+}
+@foreach (var r in _registros)
+{
+    var reg = r;
+    <MudPaper Outlined="true" Class="pa-3 mb-2">
+        <div class="d-flex align-center">
+            <div style="min-width:0">
+                <MudText Typo="Typo.subtitle2">@r.PlantillaNombre</MudText>
+                <MudText Typo="Typo.caption">@(_info.GetValueOrDefault(r.Id))</MudText>
+            </div>
+            <MudSpacer />
+            <MudChip T="string" Size="Size.Small" Color="ColorDe(r)">@Etiqueta(r)</MudChip>
+        </div>
+        @if (r.UltimoError is not null && r.EstadoLocal is Estados.Error or Estados.Pendiente)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Error">@r.UltimoError</MudText>
+        }
+        <div class="mt-2">
+            <MudButton Size="Size.Small" OnClick="@(() => Abrir(reg))">@Accion(r)</MudButton>
+            @if (r.EstadoLocal is Estados.Borrador or Estados.Error)
+            {
+                <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => Eliminar(reg))">Eliminar</MudButton>
+            }
+        </div>
+    </MudPaper>
+}
+
+@if (_remotos.Count > 0)
+{
+    <MudText Typo="Typo.subtitle2" Class="mt-4 mb-1">Historial en el servidor</MudText>
+    <MudText Typo="Typo.caption" Class="mb-2">
+        Registros enviados que no están en este equipo (últimos 60 días, y los observados sin límite).
+    </MudText>
+    @foreach (var s in _remotos)
+    {
+        var remoto = s;
+        var (texto, color) = EtiquetaRemota(s);
+        <MudPaper Outlined="true" Class="pa-3 mb-2">
+            <div class="d-flex align-center">
+                <div style="min-width:0">
+                    <MudText Typo="Typo.subtitle2">@s.Formato</MudText>
+                    <MudText Typo="Typo.caption">
+                        @(string.IsNullOrWhiteSpace(s.Lugar) ? "Sin lugar" : s.Lugar) · @s.FechaInspeccion.ToString("dd/MM/yyyy")
+                    </MudText>
+                </div>
+                <MudSpacer />
+                <MudChip T="string" Size="Size.Small" Color="color">@texto</MudChip>
+            </div>
+            @if (s.Estado == EstadoRegistro.Observado)
+            {
+                @if (!string.IsNullOrWhiteSpace(s.Comentario))
+                {
+                    <MudText Typo="Typo.caption" Style="white-space:pre-wrap">SSOMAC: @s.Comentario</MudText>
+                }
+                <div class="mt-2">
+                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
+                               Disabled="@(!Red.HayConexion || _descargando is not null)"
+                               OnClick="@(() => Descargar(remoto))">
+                        @(_descargando == s.Id ? "Descargando..." : "Descargar y corregir")
+                    </MudButton>
+                </div>
+            }
+        </MudPaper>
+    }
+}
+
+@code {
+    private List<PlantillaVigenteDto> _plantillas = [];
+    private List<RegistroLocal> _registros = [];
+    private readonly Dictionary<Guid, string> _info = [];
+    private int _activos, _pendientes;
+    private int _observados;
+    private string _ultima = "nunca";
+    private bool _sincronizando;
+    private List<RegistroEstadoDto> _remotos = [];
+    private Guid? _descargando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Red.Cambio += Refrescar;
+        Sync.Cambio += Refrescar;
+        Registros.Cambio += Refrescar;
+        await Cargar();
+
+        _ = Sync.ActualizarEstadosAsync();
+    }
+
+    private async Task Cargar()
+    {
+        var vigentes = await Store.GetKvAsync<List<Guid>>(CatalogoService.ClaveVigentes) ?? [];
+        var todas = await Store.GetAllAsync<PlantillaVigenteDto>(CatalogoService.Plantillas);
+        _plantillas = todas.Where(p => vigentes.Contains(p.VersionId))
+                           .OrderBy(p => p.Nombre).ToList();
+
+        _activos = await Store.CountAsync(CatalogoService.Activos);
+
+        var u = await Catalogo.UltimaSincronizacionAsync();
+        _ultima = u is null ? "nunca" : await Reloj.FormatearAsync(u.Value);
+
+        var todos = await Registros.ListarAsync();
+        _pendientes = todos.Count(r => r.EstadoLocal == Estados.Pendiente);
+        var ids = todos.Select(r => r.Id).ToHashSet();
+        _remotos = (await Registros.HistorialRemotoAsync())
+            .Where(x => !ids.Contains(x.Id) && x.Estado != EstadoRegistro.Borrador)
+            .OrderByDescending(x => x.FechaServidorUtc)
+            .Take(30).ToList();
+
+        _observados = todos.Count(r => r.EstadoLocal == Estados.Observado)
+                    + _remotos.Count(x => x.Estado == EstadoRegistro.Observado);
+        _registros = todos.Take(30).ToList();
+
+        _info.Clear();
+        foreach (var r in _registros)
+        {
+            var lugar = (JsonNode.Parse(r.RespuestasJson) as JsonObject)?.Str("lugar");
+            var fecha = await Reloj.FormatearAsync(r.ActualizadoUtc);
+            _info[r.Id] = $"{(string.IsNullOrWhiteSpace(lugar) ? "Sin lugar" : lugar)} · {fecha}";
+        }
+    }
+
+    private void Refrescar() => InvokeAsync(async () => { await Cargar(); StateHasChanged(); });
+
+    private async Task SincronizarCatalogos()
+    {
+        _sincronizando = true;
+        try
+        {
+            await Catalogo.SincronizarAsync();
+            await Cargar();
+            Snackbar.Add("Catálogos actualizados.", Severity.Success);
+        }
+        catch (Exception ex) { Snackbar.Add($"No se pudo sincronizar: {ex.Message}", Severity.Error); }
+        finally { _sincronizando = false; }
+    }
+
+    private async Task Nueva(PlantillaVigenteDto p)
+    {
+        var def = JsonNode.Parse(p.DefinicionJson)!;
+        var iniciales = MotorFormulario.ValoresIniciales(def, Auth.Actual!.NombreCompleto,await Reloj.HoyAsync(), await Reloj.HoraAsync());
+        var r = await Registros.CrearAsync(p, iniciales);
+        Nav.NavigateTo($"formulario/{r.Id}");
+    }
+
+    private void Abrir(RegistroLocal r) => Nav.NavigateTo($"formulario/{r.Id}");
+
+    private async Task Eliminar(RegistroLocal r)
+    {
+        if (await Js.InvokeAsync<bool>("confirm", "¿Eliminar este registro? No se podrá recuperar"))
+            await Registros.EliminarAsync(r.Id);
+    }
+
+    private Task EnviarAhora() => Sync.EnviarPendientesAsync(forzar: true);
+
+    private async Task VolverALogin()
+    {
+        await Auth.CerrarSesionAsync();   // no borra los registros
+        Nav.NavigateTo("login");
+    }
+
+    private static string Etiqueta(RegistroLocal r) =>
+    r.EstadoLocal == Estados.Enviado && r.EstadoServidor is "Aprobado" or "Rechazado"
+        ? r.EstadoServidor! : r.EstadoLocal;
+
+    private static Color ColorDe(RegistroLocal r) => Etiqueta(r) switch
+    {
+        Estados.Enviado or "Aprobado" => Color.Success,
+        Estados.Pendiente or Estados.Observado => Color.Warning,
+        Estados.Error or "Rechazado" => Color.Error,
+        _ => Color.Default
+    };
+
+    private static string Accion(RegistroLocal r) => r.EstadoLocal switch
+    {
+        Estados.Borrador => "Continuar",
+        Estados.Error => "Revisar y corregir",
+        Estados.Observado => "Ver y corregir",
+        _ => "Ver"
+    };
+
+    public void Dispose()
+    {
+        Red.Cambio -= Refrescar;
+        Sync.Cambio -= Refrescar;
+        Registros.Cambio -= Refrescar;
+    }
+
+    private async Task Descargar(RegistroEstadoDto s)
+    {
+        _descargando = s.Id;
+        try
+        {
+            // Tras borrar los datos del sitio, el formulario necesita los activos del catálogo
+            if (await Store.CountAsync(CatalogoService.Activos) == 0) await Catalogo.SincronizarAsync();
+
+            var r = await Registros.DescargarObservadoAsync(s.Id);
+            Nav.NavigateTo($"formulario/{r.Id}");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"No se pudo descargar el registro: {ex.Message}", Severity.Error);
+        }
+        finally { _descargando = null; }
+    }
+
+    private static (string Texto, Color Color) EtiquetaRemota(RegistroEstadoDto s) => s.Estado switch
+    {
+        EstadoRegistro.Aprobado => ("Aprobado", Color.Success),
+        EstadoRegistro.Rechazado => ("Rechazado", Color.Error),
+        EstadoRegistro.Observado => ("Observado", Color.Warning),
+        EstadoRegistro.Corregido => ("Corrección enviada", Color.Info),
+        EstadoRegistro.Incompleto => ("Incompleto", Color.Default),
+        _ => ("Enviado", Color.Success)
+    };
+}

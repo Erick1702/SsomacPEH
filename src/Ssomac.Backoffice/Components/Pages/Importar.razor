@@ -1,0 +1,163 @@
+﻿@page "/activos/importar"
+@attribute [Authorize(Policy = Politicas.Revisor)]
+@inject ImportadorActivos Servicio
+@inject AuthenticationStateProvider AuthState
+@inject ISnackbar Snackbar
+
+<PageTitle>Importar extintores</PageTitle>
+
+<div class="d-flex align-center gap-2 mb-3">
+    <MudButton Href="/activos" StartIcon="@Icons.Material.Filled.ArrowBack">Extintores</MudButton>
+    <MudText Typo="Typo.h5">Importar desde Excel</MudText>
+</div>
+
+<MudPaper Outlined="true" Class="pa-3 mb-3">
+    <MudText Typo="Typo.body2" Class="mb-2">
+        Sube un archivo .xlsx con una fila por extintor. Solo el código es obligatorio. Si el código ya existe se
+        actualizan los datos que vengan llenos (las celdas vacías no borran nada) y los extintores que no aparezcan
+        no se desactivan. Primero verás una vista previa y recién después se aplica.
+    </MudText>
+    <div class="d-flex align-center flex-wrap gap-3">
+        <MudButton Href="/activos/plantilla.xlsx" Target="_blank" Variant="Variant.Outlined"
+                   StartIcon="@Icons.Material.Filled.Download">Descargar plantilla</MudButton>
+        @if (_cargando)
+        {
+            <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+        }
+        <InputFile @key="_clave" OnChange="Elegir" accept=".xlsx" disabled="@(_cargando || _aplicando)" />
+    </div>
+</MudPaper>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+
+@if (_filas is not null)
+{
+    <div class="d-flex flex-wrap gap-2 mb-2">
+        @foreach (var e in Enum.GetValues<EstadoFila>())
+        {
+            var n = _filas.Count(f => f.Estado == e);
+            if (n > 0)
+            {
+                <MudChip T="string" Size="Size.Small" Color="ColorDe(e)">@Texto(e): @n</MudChip>
+            }
+        }
+    </div>
+
+    @if (Aplicables == 0)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-3">No hay nada para aplicar.</MudAlert>
+    }
+    else
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mb-3" Disabled="_aplicando"
+                   OnClick="Aplicar">@(_aplicando ? "Importando..." : $"Aplicar importación ({Aplicables} fila(s))")</MudButton>
+    }
+
+    <MudPaper Outlined="true" Style="overflow-x:auto">
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead>
+                <tr>
+                    <th>Fila</th>
+                    <th>Código</th>
+                    <th>Ubicación</th>
+                    <th>Serie</th>
+                    <th>Capacidad</th>
+                    <th>Tipo</th>
+                    <th>Vence</th>
+                    <th>Estado</th>
+                    <th>Detalle</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var f in Visibles)
+                {
+                    <tr>
+                        <td>@f.Fila</td>
+                        <td>@f.Codigo</td>
+                        <td>@f.Ubicacion</td>
+                        <td>@f.Datos.Serie</td>
+                        <td>@f.Datos.Capacidad</td>
+                        <td>@f.Datos.Agente</td>
+                        <td>@f.Vencimiento?.ToString("dd/MM/yyyy")</td>
+                        <td><MudChip T="string" Size="Size.Small" Color="ColorDe(f.Estado)">@Texto(f.Estado)</MudChip></td>
+                        <td>@f.Mensaje</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+    @if (_filas.Count > Visibles.Count())
+    {
+        <MudText Typo="Typo.caption">Se muestran los errores y las primeras filas (300 de @_filas.Count).</MudText>
+    }
+}
+
+@code {
+    private List<FilaImport>? _filas;
+    private bool _cargando, _aplicando;
+    private string? _error;
+    private int _clave;
+
+    private int Aplicables => _filas?.Count(f => f.Estado is EstadoFila.Nuevo or EstadoFila.Actualiza or EstadoFila.Reactiva) ?? 0;
+
+    private IEnumerable<FilaImport> Visibles => _filas!
+        .OrderBy(f => f.Estado == EstadoFila.Error ? 0 : 1).ThenBy(f => f.Fila).Take(300);
+
+    private async Task Elegir(InputFileChangeEventArgs e)
+    {
+        _error = null; _filas = null; _cargando = true;
+        try
+        {
+            if (!e.File.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            {
+                _error = "Solo se admiten archivos .xlsx.";
+                return;
+            }
+            using var ms = new MemoryStream();
+            await e.File.OpenReadStream(5 * 1024 * 1024).CopyToAsync(ms);
+            ms.Position = 0;
+
+            var lectura = await Servicio.LeerAsync(ms);
+            if (lectura.Error is not null) _error = lectura.Error; else _filas = lectura.Filas;
+        }
+        catch (IOException) { _error = "El archivo supera los 5 MB."; }
+        catch (Exception) { _error = "No se pudo leer el archivo."; }
+        finally { _cargando = false; }
+    }
+
+    private async Task Aplicar()
+    {
+        _aplicando = true;
+        _error = null;
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            var (ok, error, nuevos, actualizados) = await Servicio.AplicarAsync(_filas!, user);
+            if (!ok) { _error = error; return; }
+
+            Snackbar.Add($"Importación lista: {nuevos} nuevo(s), {actualizados} actualizado(s).", Severity.Success);
+            _filas = null;
+            _clave++;   // reinicia el selector de archivo
+        }
+        catch (Exception) { _error = "No se pudo importar. Inténtalo de nuevo."; }
+        finally { _aplicando = false; }
+    }
+
+    private static string Texto(EstadoFila e) => e switch
+    {
+        EstadoFila.SinCambios => "Sin cambios",
+        _ => e.ToString()
+    };
+
+    private static Color ColorDe(EstadoFila e) => e switch
+    {
+        EstadoFila.Nuevo => Color.Success,
+        EstadoFila.Actualiza => Color.Info,
+        EstadoFila.Reactiva => Color.Warning,
+        EstadoFila.Error => Color.Error,
+        _ => Color.Default
+    };
+}

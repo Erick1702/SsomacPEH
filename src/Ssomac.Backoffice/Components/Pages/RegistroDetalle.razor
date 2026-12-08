@@ -1,0 +1,268 @@
+﻿@page "/registros/{Id:guid}"
+@attribute [Authorize(Policy = Politicas.Consulta)]
+@inject RevisionService Revision
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Registro</PageTitle>
+
+@if (_cargando)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_d is null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">
+        No se encontró el registro, o todavía no está completo (le faltan archivos por llegar).
+    </MudAlert>
+    <MudButton Href="/" Variant="Variant.Outlined">Volver a la bandeja</MudButton>
+}
+else
+{
+    <div class="d-flex align-center flex-wrap gap-3 mb-1">
+        <MudButton Href="/" StartIcon="@Icons.Material.Filled.ArrowBack">Bandeja</MudButton>
+        <MudText Typo="Typo.h5">@_d.Formato</MudText>
+        <MudChip T="string" Size="Size.Small" Color="Ui.ColorEstado(_d.Estado)">@Ui.TextoEstado(_d.Estado)</MudChip>
+        @if (_d.Revision > 1)
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Revisión @_d.Revision</MudChip>
+        }
+    </div>
+    <MudText Typo="Typo.caption" Class="mb-3">@_d.Codigo · versión @_d.VersionPlantilla</MudText>
+
+    <MudGrid>
+        <MudItem xs="12" md="8">
+            <MudPaper Outlined="true" Class="pa-4">
+                @foreach (var seccion in _d.Plantilla.Arr("secciones").OfType<JsonNode>())
+                {
+                    <MudText Typo="Typo.subtitle1" Class="mb-2 mt-2">@seccion.Str("titulo")</MudText>
+                    @foreach (var campo in seccion.Arr("campos").OfType<JsonNode>())
+                    {
+                        <VisorCampo Campo="campo" Datos="_d.Respuestas" Ctx="_ctx" />
+                    }
+                }
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="4">
+            <div style="position:sticky;top:72px">
+                @if (_puedeRevisar && RevisionService.Revisables.Contains(_d.Estado))
+                {
+                    <MudPaper Outlined="true" Class="pa-3 mb-3">
+                        <MudText Typo="Typo.subtitle1" Class="mb-2">Decisión</MudText>
+                        <MudTextField T="string" @bind-Value="_comentario" Lines="3" Variant="Variant.Outlined"
+                                      Label="Comentario (obligatorio al observar o rechazar)"
+                                      Disabled="_guardando" Class="mb-2" />
+                        @if (_error is not null)
+                        {
+                            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">@_error</MudAlert>
+                        }
+
+                        @if (_confirmando is { } dec)
+                        {
+                            <MudAlert Severity="Severity.Warning" Class="mb-2">
+                                ¿Confirmas <b>@Verbo(dec)</b> este registro?
+                                @if (dec == DecisionRevision.Observar)
+                                {
+                                    <span> Volverá al técnico para que lo corrija.</span>
+                                }
+                                else if (dec == DecisionRevision.Rechazar)
+                                {
+                                    <span> Es definitivo: el técnico tendrá que levantar uno nuevo.</span>
+                                }
+                                else
+                                {
+                                    <span> Una vez aprobado no se puede modificar.</span>
+                                }
+                            </MudAlert>
+                            <div class="d-flex gap-2">
+                                <MudButton Variant="Variant.Outlined" FullWidth="true" Disabled="_guardando"
+                                           OnClick="Cancelar">Cancelar</MudButton>
+                                <MudButton Variant="Variant.Filled" Color="ColorDecision(dec)" FullWidth="true"
+                                           Disabled="_guardando" OnClick="Confirmar">Confirmar</MudButton>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-column gap-2">
+                                <MudButton Variant="Variant.Filled" Color="Color.Success"
+                                           OnClick="@(() => Pedir(DecisionRevision.Aprobar))">Aprobar</MudButton>
+                                <MudButton Variant="Variant.Filled" Color="Color.Warning"
+                                           OnClick="@(() => Pedir(DecisionRevision.Observar))">Observar</MudButton>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Error"
+                                           OnClick="@(() => Pedir(DecisionRevision.Rechazar))">Rechazar</MudButton>
+                            </div>
+                        }
+                    </MudPaper>
+                }
+
+                <MudPaper Outlined="true" Class="pa-3 mb-3">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2">Datos del registro</MudText>
+                    @Dato("Técnico", _d.Tecnico)
+                    @Dato("Lugar", _d.Lugar ?? "—")
+                    @Dato("Fecha de inspección", _d.FechaInspeccion.ToString("dd/MM/yyyy"))
+                    @Dato("Finalizado en el equipo", Ui.Fecha(_d.FechaDispositivoUtc))
+                    @Dato("Recibido en el servidor", Ui.Fecha(_d.FechaServidorUtc))
+
+                    <MudButton Href="@($"/registros/{_d.Id}/pdf")" Target="_blank" Variant="Variant.Outlined"
+                               FullWidth="true" Class="mt-2" StartIcon="@Icons.Material.Filled.PictureAsPdf">Ver PDF del formato</MudButton>
+
+                    @if (Retraso.TotalHours >= 2)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true">
+                            Llegó con @((int)Retraso.TotalHours) h de retraso (se llenó sin conexión).
+                        </MudAlert>
+                    }
+                </MudPaper>
+
+                @if (_d.Acciones.Count > 0)
+                {
+                    <MudPaper Outlined="true" Class="pa-3 mb-3">
+                        <MudText Typo="Typo.subtitle1" Class="mb-2">Acciones correctivas</MudText>
+                        @foreach (var a in _d.Acciones)
+                        {
+                            <div class="mb-3">
+                                <div class="d-flex align-center gap-2">
+                                    <MudChip T="string" Size="Size.Small" Color="Ui.ColorClasif(a.Clasificacion)">@a.Clasificacion</MudChip>
+                                    <MudText Typo="Typo.body2"><b>@a.Activo</b></MudText>
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(a.Descripcion))
+                                {
+                                    <MudText Typo="Typo.body2">@a.Descripcion</MudText>
+                                }
+                                <MudText Typo="Typo.caption" Color="@(Vencida(a) ? Color.Error : Color.Default)">
+                                    @(Vencida(a) ? "Vencida" : a.Estado.ToString()) · límite @Ui.Fecha(a.LimiteUtc)
+                                </MudText>
+                            </div>
+                        }
+                    </MudPaper>
+                }
+
+                @if (_d.Historial.Count > 0)
+                {
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudText Typo="Typo.subtitle1" Class="mb-2">Historial de revisiones</MudText>
+                        @foreach (var h in _d.Historial)
+                        {
+                            <div class="mb-3">
+                                <div class="d-flex align-center gap-2">
+                                    <MudChip T="string" Size="Size.Small"
+                                             Color="@(h.Decision == DecisionRevision.Aprobar ? Color.Success : h.Decision == DecisionRevision.Observar ? Color.Warning : Color.Error)">@h.Decision</MudChip>
+                                    <MudText Typo="Typo.caption">Rev. @h.Numero · @h.Revisor · @Ui.Fecha(h.FechaUtc)</MudText>
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(h.Comentario))
+                                {
+                                    <MudText Typo="Typo.body2" Style="white-space:pre-wrap">@h.Comentario</MudText>
+                                }
+                            </div>
+                        }
+                    </MudPaper>
+                }
+            </div>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private DetalleRegistro? _d;
+    private ContextoVisor _ctx = new();
+    private bool _cargando = true, _guardando, _puedeRevisar;
+    private string? _comentario, _error;
+    private DecisionRevision? _confirmando;
+
+    private TimeSpan Retraso => _d is null ? TimeSpan.Zero : _d.FechaServidorUtc - _d.FechaDispositivoUtc;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _puedeRevisar = user.IsInRole(Roles.Ssomac) || user.IsInRole(Roles.Admin);
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        _cargando = true;
+        _d = await Revision.ObtenerAsync(Id);
+        if (_d is not null)
+            _ctx = new ContextoVisor
+            {
+                RegistroId = _d.Id,
+                Catalogos = _d.Plantilla["catalogos"],
+                Activos = _d.Activos,
+                Adjuntos = _d.Adjuntos
+            };
+        _cargando = false;
+    }
+
+    private void Pedir(DecisionRevision d)
+    {
+        _error = null;
+        if (d != DecisionRevision.Aprobar && string.IsNullOrWhiteSpace(_comentario))
+        {
+            _error = "Escribe un comentario: el técnico lo verá.";
+            return;
+        }
+        _confirmando = d;
+    }
+
+    private void Cancelar() => _confirmando = null;
+
+    private async Task Confirmar()
+    {
+        if (_confirmando is not { } dec) return;
+        _guardando = true;
+        _error = null;
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            var (ok, error) = await Revision.DecidirAsync(Id, dec, _comentario, user);
+            if (!ok)
+            {
+                _error = error;
+                _confirmando = null;
+                await Cargar();   // muestra el estado real si otro revisor decidió antes
+                return;
+            }
+            Snackbar.Add($"Registro {Pasado(dec)}.", Severity.Success);
+            Nav.NavigateTo("");
+        }
+        catch (Exception)
+        {
+            _error = "No se pudo guardar la decisión. Inténtalo de nuevo.";
+            _confirmando = null;
+        }
+        finally { _guardando = false; }
+    }
+
+    private static bool Vencida(AccionVista a) =>
+        a.Estado is EstadoAccion.Abierta or EstadoAccion.EnProceso && a.LimiteUtc < DateTime.UtcNow;
+
+    private static string Verbo(DecisionRevision d) => d switch
+    {
+        DecisionRevision.Aprobar => "aprobar",
+        DecisionRevision.Observar => "observar",
+        _ => "rechazar"
+    };
+
+    private static string Pasado(DecisionRevision d) => d switch
+    {
+        DecisionRevision.Aprobar => "aprobado",
+        DecisionRevision.Observar => "observado",
+        _ => "rechazado"
+    };
+
+    private static Color ColorDecision(DecisionRevision d) => d switch
+    {
+        DecisionRevision.Aprobar => Color.Success,
+        DecisionRevision.Observar => Color.Warning,
+        _ => Color.Error
+    };
+
+    private RenderFragment Dato(string etiqueta, string valor) => @<div class="mb-2">
+        <MudText Typo="Typo.caption" Color="Color.Secondary">@etiqueta</MudText>
+        <MudText Typo="Typo.body2">@valor</MudText>
+    </div>;
+}

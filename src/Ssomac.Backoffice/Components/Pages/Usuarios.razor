@@ -1,0 +1,198 @@
+﻿@page "/usuarios"
+@attribute [Authorize(Policy = Politicas.Admin)]
+@inject UsuariosService Servicio
+@inject AuthenticationStateProvider AuthState
+@inject ISnackbar Snackbar
+
+<PageTitle>Usuarios</PageTitle>
+
+<div class="d-flex align-center mb-3">
+    <MudText Typo="Typo.h5">Usuarios</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd"
+               OnClick="Nuevo">Nuevo usuario</MudButton>
+</div>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+@if (_cargando)
+{
+    <MudProgressLinear Indeterminate="true" Class="mb-2" />
+}
+
+@if (_modo == Modo.Nuevo)
+{
+    <MudPaper Outlined="true" Class="pa-3 mb-3">
+        <MudText Typo="Typo.subtitle1" Class="mb-2">Nuevo usuario</MudText>
+        <MudTextField T="string" @bind-Value="_usuario" Label="Usuario (sin espacios)" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+        <MudTextField T="string" @bind-Value="_nombre" Label="Nombre completo" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+        <MudTextField T="string" @bind-Value="_email" Label="Correo (opcional)" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+        <MudSelect T="string" @bind-Value="_rol" Label="Rol" Variant="Variant.Outlined"
+                   Margin="Margin.Dense" Class="mb-2" Disabled="_guardando">
+            @foreach (var r in Roles.Todos)
+            {
+                <MudSelectItem T="string" Value="@r">@r</MudSelectItem>
+            }
+        </MudSelect>
+        <div class="d-flex gap-2 align-center mb-3">
+            <MudTextField T="string" @bind-Value="_password" Label="Contraseña inicial" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Disabled="_guardando" />
+            <MudButton Variant="Variant.Outlined" OnClick="Generar">Generar</MudButton>
+        </div>
+        <div class="d-flex gap-2">
+            <MudButton Variant="Variant.Outlined" OnClick="Cerrar" Disabled="_guardando">Cancelar</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Crear"
+                       Disabled="_guardando">Crear usuario</MudButton>
+        </div>
+    </MudPaper>
+}
+
+@foreach (var u in _filas)
+{
+    var fila = u;
+    <MudPaper Outlined="true" Class="pa-3 mb-2">
+        <div class="d-flex align-center flex-wrap gap-2">
+            <MudText Typo="Typo.subtitle2">@u.Usuario</MudText>
+            <MudText Typo="Typo.body2">@u.Nombre</MudText>
+            <MudSpacer />
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@u.Rol</MudChip>
+            @if (!u.Activo)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Default">Inactivo</MudChip>
+            }
+            @if (u.Bloqueado)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Error">Bloqueado</MudChip>
+            }
+        </div>
+        @if (!string.IsNullOrEmpty(u.Email))
+        {
+            <MudText Typo="Typo.caption">@u.Email</MudText>
+        }
+
+        <div class="mt-2 d-flex gap-2 flex-wrap">
+            <MudButton Size="Size.Small" OnClick="@(() => Editar(fila))">Editar</MudButton>
+            <MudButton Size="Size.Small" OnClick="@(() => AbrirPassword(fila))">Contraseña</MudButton>
+            @if (u.Bloqueado)
+            {
+                <MudButton Size="Size.Small" Color="Color.Warning" Disabled="_guardando"
+                           OnClick="@(() => Desbloquear(fila))">Desbloquear</MudButton>
+            }
+        </div>
+
+        @if (_sel == u.Id && _modo == Modo.Editar)
+        {
+            <MudDivider Class="my-2" />
+            <MudTextField T="string" @bind-Value="_nombre" Label="Nombre completo" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+            <MudTextField T="string" @bind-Value="_email" Label="Correo" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Class="mb-2" Disabled="_guardando" />
+            <MudSelect T="string" @bind-Value="_rol" Label="Rol" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Class="mb-2" Disabled="_guardando">
+                @foreach (var r in Roles.Todos)
+                {
+                    <MudSelectItem T="string" Value="@r">@r</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSwitch T="bool" @bind-Value="_activo" Label="Usuario activo" Color="Color.Primary" Disabled="_guardando" />
+            <div class="d-flex gap-2 mt-2">
+                <MudButton Variant="Variant.Outlined" OnClick="Cerrar" Disabled="_guardando">Cancelar</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Guardar"
+                           Disabled="_guardando">Guardar cambios</MudButton>
+            </div>
+        }
+
+        @if (_sel == u.Id && _modo == Modo.Password)
+        {
+            <MudDivider Class="my-2" />
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                Se cerrarán todas sus sesiones. Entrégale la contraseña por un medio seguro.
+            </MudAlert>
+            <div class="d-flex gap-2 align-center mb-2">
+                <MudTextField T="string" @bind-Value="_password" Label="Nueva contraseña" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" Disabled="_guardando" />
+                <MudButton Variant="Variant.Outlined" OnClick="Generar">Generar</MudButton>
+            </div>
+            <div class="d-flex gap-2">
+                <MudButton Variant="Variant.Outlined" OnClick="Cerrar" Disabled="_guardando">Cancelar</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CambiarPassword"
+                           Disabled="_guardando">Cambiar contraseña</MudButton>
+            </div>
+        }
+    </MudPaper>
+}
+
+@code {
+    private enum Modo { Ninguno, Nuevo, Editar, Password }
+
+    private List<FilaUsuario> _filas = [];
+    private Modo _modo = Modo.Ninguno;
+    private Guid? _sel;
+    private bool _cargando, _guardando, _activo = true;
+    private string? _error, _usuario, _nombre, _email, _password;
+    private string _rol = Roles.Tecnico;
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Cargar()
+    {
+        _cargando = true;
+        try { _filas = await Servicio.ListarAsync(); }
+        catch (Exception) { _error = "No se pudo cargar la lista de usuarios."; }
+        finally { _cargando = false; }
+    }
+
+    private void Limpiar()
+    {
+        _error = null; _usuario = _nombre = _email = _password = null;
+        _rol = Roles.Tecnico; _activo = true;
+    }
+
+    private void Cerrar() { _modo = Modo.Ninguno; _sel = null; Limpiar(); }
+    private void Nuevo() { Limpiar(); _sel = null; _modo = Modo.Nuevo; }
+
+    private void Editar(FilaUsuario u)
+    {
+        Limpiar();
+        _sel = u.Id; _modo = Modo.Editar;
+        _nombre = u.Nombre; _email = u.Email; _rol = u.Rol; _activo = u.Activo;
+    }
+
+    private void AbrirPassword(FilaUsuario u) { Limpiar(); _sel = u.Id; _modo = Modo.Password; }
+    private void Generar() => _password = UsuariosService.GenerarPassword();
+
+    private Task Crear() => Ejecutar(
+        (u) => Servicio.CrearAsync(_usuario, _nombre, _email, _password, _rol, u), "Usuario creado.");
+
+    private Task Guardar() => Ejecutar(
+        (u) => Servicio.ActualizarAsync(_sel!.Value, _nombre, _email, _activo, _rol, u), "Cambios guardados.");
+
+    private Task CambiarPassword() => Ejecutar(
+        (u) => Servicio.CambiarPasswordAsync(_sel!.Value, _password, u), "Contraseña cambiada.");
+
+    private Task Desbloquear(FilaUsuario f) => Ejecutar(
+        (u) => Servicio.DesbloquearAsync(f.Id, u), "Usuario desbloqueado.");
+
+    private async Task Ejecutar(Func<System.Security.Claims.ClaimsPrincipal, Task<(bool Ok, string? Error)>> op,
+        string exito)
+    {
+        _guardando = true;
+        _error = null;
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            var (ok, error) = await op(user);
+            if (!ok) { _error = error; return; }
+            Snackbar.Add(exito, Severity.Success);
+            Cerrar();
+            await Cargar();
+        }
+        catch (Exception) { _error = "No se pudo completar la operación. Inténtalo de nuevo."; }
+        finally { _guardando = false; }
+    }
+}

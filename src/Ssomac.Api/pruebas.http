@@ -1,0 +1,64 @@
+@host = https://localhost:7206
+
+### 1. Login (copia el token de la respuesta)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "usuario": "admin", "password": "Admin#2026Cambiar" }
+
+### 2. Plantillas vigentes
+GET {{host}}/api/plantillas/vigentes
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJzc29tYWMtZmllbGQiLCJpc3MiOiJzc29tYWMtYXBpIiwiZXhwIjoxNzk1ODQ2OTI1LCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6Ijk2YzgzODY4LTczOWYtNGYwNC1hOTNmLWIzYjc0ZTk3YzZjNiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJhZG1pbiIsIm5vbWJyZSI6IkFkbWluaXN0cmFkb3IiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJBZG1pbiIsImlhdCI6MTc5NTgxODEyNSwibmJmIjoxNzk1ODE4MTI1fQ.GpoAI5Y9nL9Lf5M_KXsPuTlhx8fTP1M4tmm5dU3y4Ms
+
+### 3. Activos (descarga completa)
+GET {{host}}/api/activos
+Authorization:Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJzc29tYWMtZmllbGQiLCJpc3MiOiJzc29tYWMtYXBpIiwiZXhwIjoxNzk1ODQ2OTI1LCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6Ijk2YzgzODY4LTczOWYtNGYwNC1hOTNmLWIzYjc0ZTk3YzZjNiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJhZG1pbiIsIm5vbWJyZSI6IkFkbWluaXN0cmFkb3IiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJBZG1pbiIsImlhdCI6MTc5NTgxODEyNSwibmJmIjoxNzk1ODE4MTI1fQ.GpoAI5Y9nL9Lf5M_KXsPuTlhx8fTP1M4tmm5dU3y4Ms
+
+### 4. Guardar un registro (cambia los Ids por los reales de tu base)
+PUT {{host}}/api/registros/0196a3c0-0000-7000-8000-000000000001
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJzc29tYWMtZmllbGQiLCJpc3MiOiJzc29tYWMtYXBpIiwiZXhwIjoxNzk1ODQ2OTI1LCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6Ijk2YzgzODY4LTczOWYtNGYwNC1hOTNmLWIzYjc0ZTk3YzZjNiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJhZG1pbiIsIm5vbWJyZSI6IkFkbWluaXN0cmFkb3IiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJBZG1pbiIsImlhdCI6MTc5NTgxODEyNSwibmJmIjoxNzk1ODE4MTI1fQ.GpoAI5Y9nL9Lf5M_KXsPuTlhx8fTP1M4tmm5dU3y4Ms
+Content-Type: application/json
+
+{
+  "versionPlantillaId": "01a21a05-1844-7608-9706-ac2522f7378f",
+  "lugar": "Almacén principal",
+  "fechaInspeccion": "2026-11-27",
+  "respuestasJson": "{}",
+  "fechaDispositivoUtc": "2026-11-27T15:00:00Z",
+  "latitud": -12.0464,
+  "longitud": -77.0428,
+  "activos": [
+    { "activoId": "01a21a05-18f3-7f93-bfe9-9239a77cb214", "tieneAnomalias": true, "clasificacion": "B", "descripcion": "Sin precinto" }
+  ]
+}
+
+### Login (copia token y refreshToken)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "usuario": "admin", "password": "Admin#2026Cambiar" }
+
+### Renovar
+POST {{host}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "PEGA_EL_REFRESH_TOKEN" }
+
+### Crear un técnico (requiere el token del admin)
+POST {{host}}/api/admin/usuarios
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJzc29tYWMtZmllbGQiLCJpc3MiOiJzc29tYWMtYXBpIiwiZXhwIjoxNzk2MjMyODc4LCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6Ijk2YzgzODY4LTczOWYtNGYwNC1hOTNmLWIzYjc0ZTk3YzZjNiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJhZG1pbiIsIm5vbWJyZSI6IkFkbWluaXN0cmFkb3IiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJBZG1pbiIsImlhdCI6MTc5NjIzMTA3OCwibmJmIjoxNzk2MjMxMDc4fQ.6ljk10NfA_uTc0HhpssTHB8vD-yBjLXAvKAx2IScws4
+Content-Type: application/json
+
+{ "usuario": "tecnico1", "nombreCompleto": "Técnico de Prueba", "email": null, "password": "Tecnico#2026Ok", "rol": "Tecnico" }
+
+### Listar usuarios
+GET {{host}}/api/admin/usuarios
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJzc29tYWMtZmllbGQiLCJpc3MiOiJzc29tYWMtYXBpIiwiZXhwIjoxNzk2MjMyODc4LCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6Ijk2YzgzODY4LTczOWYtNGYwNC1hOTNmLWIzYjc0ZTk3YzZjNiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJhZG1pbiIsIm5vbWJyZSI6IkFkbWluaXN0cmFkb3IiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJBZG1pbiIsImlhdCI6MTc5NjIzMTA3OCwibmJmIjoxNzk2MjMxMDc4fQ.6ljk10NfA_uTc0HhpssTHB8vD-yBjLXAvKAx2IScws4
+
+### Crear usuario
+
+POST {{host}}/api/admin/usuarios
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJzc29tYWMtZmllbGQiLCJpc3MiOiJzc29tYWMtYXBpIiwiZXhwIjoxNzk2MjMyODc4LCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6Ijk2YzgzODY4LTczOWYtNGYwNC1hOTNmLWIzYjc0ZTk3YzZjNiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJhZG1pbiIsIm5vbWJyZSI6IkFkbWluaXN0cmFkb3IiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJBZG1pbiIsImlhdCI6MTc5NjIzMTA3OCwibmJmIjoxNzk2MjMxMDc4fQ.6ljk10NfA_uTc0HhpssTHB8vD-yBjLXAvKAx2IScws4
+Content-Type: application/json
+
+{ "usuario": "ssomac1", "nombreCompleto": "Revisor SSOMAC", "email": null, "password": "Ssomac#2026Ok", "rol": "Ssomac" }

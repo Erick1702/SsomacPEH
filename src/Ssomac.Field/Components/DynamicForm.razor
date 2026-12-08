@@ -1,0 +1,41 @@
+﻿@using MudBlazor
+<CascadingValue Value="_ctx">
+    @foreach (var seccion in Secciones)
+    {
+        <MudText Typo="Typo.subtitle1" Class="mt-4 mb-2">@seccion.Str("titulo")</MudText>
+        @foreach (var campo in seccion.Arr("campos").OfType<JsonNode>())
+        {
+            var ruta = campo.Str("id")!;
+            var hermanos = seccion.Arr("campos");
+            <CampoEditor Campo="campo" Datos="Respuestas" Ruta="@ruta" Hermanos="hermanos" />
+        }
+    }
+</CascadingValue>
+
+@code {
+    [Parameter, EditorRequired] public JsonNode Plantilla { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonObject Respuestas { get; set; } = default!;
+    [Parameter] public List<ActivoDto> Activos { get; set; } = [];
+    [Parameter] public List<ErrorValidacion> Errores { get; set; } = [];
+    [Parameter] public bool SoloLectura { get; set; }
+    [Parameter] public string Hoy { get; set; } = "";
+    [Parameter] public string Usuario { get; set; } = "";
+    [Parameter] public EventCallback OnCambio { get; set; }
+    [Parameter] public Guid RegistroId { get; set; }
+
+    private readonly ContextoFormulario _ctx = new();
+
+    private IEnumerable<JsonNode> Secciones => Plantilla.Arr("secciones").OfType<JsonNode>();
+
+    protected override void OnParametersSet()
+    {
+        _ctx.Catalogos = Plantilla["catalogos"];
+        _ctx.Activos = Activos;
+        _ctx.Errores = Errores;
+        _ctx.SoloLectura = SoloLectura;
+        _ctx.Hoy = Hoy;
+        _ctx.Usuario = Usuario;
+        _ctx.Cambio = () => OnCambio.InvokeAsync();
+        _ctx.RegistroId = RegistroId;
+    }
+}

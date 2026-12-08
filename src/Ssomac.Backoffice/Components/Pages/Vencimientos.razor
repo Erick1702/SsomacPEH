@@ -1,0 +1,89 @@
+﻿@page "/vencimientos"
+@attribute [Authorize(Policy = Politicas.Consulta)]
+@inject ActivosService Servicio
+
+<PageTitle>Vencimientos</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-3">Vencimientos de extintores</MudText>
+
+<MudSelect T="int" Label="Mostrar los que vencen en los próximos" Value="_dias" ValueChanged="Cambiar"
+           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" Style="max-width:320px">
+    <MudSelectItem T="int" Value="30">30 días</MudSelectItem>
+    <MudSelectItem T="int" Value="60">60 días</MudSelectItem>
+    <MudSelectItem T="int" Value="90">90 días</MudSelectItem>
+</MudSelect>
+
+@if (_cargando)
+{
+    <MudProgressLinear Indeterminate="true" Class="mb-2" />
+}
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+
+@if (_r is not null)
+{
+    @if (_r.SinFecha > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            @_r.SinFecha extintor(es) activos no tienen fecha de vencimiento y no generan alertas.
+        </MudAlert>
+    }
+
+    var hoy = Ui.HoyLima();
+    var vencidos = _r.Items.Where(a => a.Vencimiento!.Value < hoy).ToList();
+    var proximos = _r.Items.Where(a => a.Vencimiento!.Value >= hoy).ToList();
+
+    <MudText Typo="Typo.subtitle1" Class="mb-1">Vencidos (@vencidos.Count)</MudText>
+    @foreach (var a in vencidos)
+    {
+        @Tarjeta(a, hoy)
+    }
+    @if (vencidos.Count == 0)
+    {
+        <MudText Typo="Typo.caption" Class="mb-3" Style="display:block">Ninguno.</MudText>
+    }
+
+    <MudText Typo="Typo.subtitle1" Class="mt-4 mb-1">Por vencer en @_dias días (@proximos.Count)</MudText>
+    @foreach (var a in proximos)
+    {
+        @Tarjeta(a, hoy)
+    }
+    @if (proximos.Count == 0)
+    {
+        <MudText Typo="Typo.caption" Style="display:block">Ninguno.</MudText>
+    }
+}
+
+@code {
+    private ResumenVencimientos? _r;
+    private int _dias = 30;
+    private bool _cargando;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => Cargar();
+    private Task Cambiar(int d) { _dias = d; return Cargar(); }
+
+    private async Task Cargar()
+    {
+        _cargando = true;
+        _error = null;
+        try { _r = await Servicio.VencimientosAsync(_dias); }
+        catch (Exception) { _error = "No se pudo cargar la lista."; }
+        finally { _cargando = false; }
+    }
+
+    private RenderFragment Tarjeta(FilaActivo a, DateOnly hoy) => @<MudPaper Outlined="true" Class="pa-3 mb-2">
+        @{
+            var dias = a.Vencimiento!.Value.DayNumber - hoy.DayNumber;
+            var texto = dias < 0 ? $"Vencido hace {-dias} día(s)" : dias == 0 ? "Vence hoy" : $"Vence en {dias} día(s)";
+        }
+        <div class="d-flex align-center flex-wrap gap-2">
+            <MudText Typo="Typo.subtitle2"><b>@a.Codigo</b></MudText>
+            <MudText Typo="Typo.body2">@(a.Ubicacion ?? "Sin ubicación")</MudText>
+            <MudSpacer />
+            <MudChip T="string" Size="Size.Small" Color="@(dias < 0 ? Color.Error : Color.Warning)">@texto</MudChip>
+        </div>
+        <MudText Typo="Typo.caption">Fecha de vencimiento: @a.Vencimiento!.Value.ToString("dd/MM/yyyy")</MudText>
+    </MudPaper>;
+}

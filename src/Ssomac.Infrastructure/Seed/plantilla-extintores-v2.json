@@ -1,0 +1,242 @@
+{
+  "codigo": "PEH-FO-032-SIG",
+  "version": 2,
+  "titulo": "Inspección de extintores",
+  "fechaRevision": "2026-09-09",
+
+  "catalogos": {
+    "severidades": [
+      {
+        "codigo": "A",
+        "nombre": "Mayor",
+        "plazoHoras": 24
+      },
+      {
+        "codigo": "B",
+        "nombre": "Serio",
+        "plazoHoras": 72
+      },
+      {
+        "codigo": "C",
+        "nombre": "Menor",
+        "plazoHoras": 336
+      }
+    ],
+    "anomalias": [
+      {
+        "codigo": 1,
+        "texto": "Mal ubicado"
+      },
+      {
+        "codigo": 2,
+        "texto": "Acceso obstruido"
+      },
+      {
+        "codigo": 3,
+        "texto": "Extintor no enumerado"
+      },
+      {
+        "codigo": 4,
+        "texto": "Pictograma de clase de fuego (NTP 350.021) carece o es ilegible"
+      },
+      {
+        "codigo": 5,
+        "texto": "Etiqueta de uso y/o tarjeta de recarga, pruebas hidrostáticas e inspecciones carece o es ilegible"
+      },
+      {
+        "codigo": 6,
+        "texto": "Colgador ausente o inadecuado"
+      },
+      {
+        "codigo": 7,
+        "texto": "Sin pasador, sello y/o precinto de seguridad"
+      },
+      {
+        "codigo": 8,
+        "texto": "Manómetro con presión inoperativa / dañado"
+      },
+      {
+        "codigo": 9,
+        "texto": "Manija de acero, palanca de activación o pistola dañada o ausente"
+      },
+      {
+        "codigo": 10,
+        "texto": "Manguera dañada o ausente"
+      },
+      {
+        "codigo": 11,
+        "texto": "Abrazadera o sujetador de manguera dañada, inadecuada o ausente"
+      },
+      {
+        "codigo": 12,
+        "texto": "Tobera, pistón o pistola: dañado o ausente"
+      },
+      {
+        "codigo": 13,
+        "texto": "Cilindro, botella o cartucho impulsor en mal estado"
+      },
+      {
+        "codigo": 14,
+        "texto": "Pintura deteriorada del cilindro, botella o cartucho"
+      },
+      {
+        "codigo": 15,
+        "texto": "Otros",
+        "requiereEspecificar": true
+      }
+    ]
+  },
+
+  "secciones": [
+    {
+      "id": "cabecera",
+      "titulo": "Datos generales",
+      "campos": [
+        {
+          "id": "lugar",
+          "tipo": "texto",
+          "etiqueta": "Lugar",
+          "requerido": true
+        },
+        {
+          "id": "responsable",
+          "tipo": "usuarioActual",
+          "etiqueta": "Responsable de inspección",
+          "soloLectura": true
+        },
+        {
+          "id": "fecha",
+          "tipo": "fecha",
+          "etiqueta": "Fecha",
+          "valorInicial": "hoy",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "id": "inspeccion",
+      "titulo": "Extintores inspeccionados",
+      "campos": [
+        {
+          "id": "extintores",
+          "tipo": "repetidor",
+          "etiqueta": "Extintor",
+          "minimo": 1,
+          "campos": [
+            {
+              "id": "activo",
+              "tipo": "activo",
+              "tipoActivo": "Extintor",
+              "escanerQr": true,
+              "requerido": true
+            },
+            {
+              "id": "ubicacion",
+              "tipo": "texto",
+              "etiqueta": "Ubicación",
+              "origen": "activo.ubicacion"
+            },
+            {
+              "id": "numero",
+              "tipo": "texto",
+              "origen": "activo.codigo",
+              "soloLectura": true
+            },
+            {
+              "id": "serie",
+              "tipo": "texto",
+              "origen": "activo.datos.serie"
+            },
+            {
+              "id": "capacidad",
+              "tipo": "texto",
+              "origen": "activo.datos.capacidad"
+            },
+            {
+              "id": "tipoAgente",
+              "tipo": "texto",
+              "origen": "activo.datos.tipo"
+            },
+            {
+              "id": "fechaVencimiento",
+              "tipo": "fecha",
+              "origen": "activo.fechaVencimiento"
+            },
+            {
+              "id": "fechaFabricacion",
+              "tipo": "fecha",
+              "origen": "activo.datos.fechaFabricacion"
+            },
+            {
+              "id": "anomalias",
+              "tipo": "multiseleccion",
+              "catalogo": "anomalias",
+              "etiqueta": "Nº de anomalía encontrada"
+            },
+            {
+              "id": "otrosEspecificar",
+              "tipo": "texto",
+              "etiqueta": "Otros: especifique"
+            },
+            {
+              "id": "clasificacion",
+              "tipo": "seleccion",
+              "catalogo": "severidades"
+            },
+            {
+              "id": "observaciones",
+              "tipo": "textoLargo"
+            },
+            {
+              "id": "causas",
+              "tipo": "textoLargo",
+              "etiqueta": "Causas de las observaciones"
+            },
+            {
+              "id": "fotos",
+              "tipo": "foto",
+              "maximo": 3
+            }
+          ],
+          "reglas": [
+            {
+              "si": {
+                "campo": "anomalias",
+                "noVacio": true
+              },
+              "entonces": { "requeridos": [ "clasificacion", "observaciones", "causas", "fotos" ] }
+            },
+            {
+              "si": {
+                "campo": "anomalias",
+                "contiene": 15
+              },
+              "entonces": { "requeridos": [ "otrosEspecificar" ] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cierre",
+      "titulo": "Cierre",
+      "campos": [
+        {
+          "id": "firma",
+          "tipo": "firma",
+          "etiqueta": "Firma del responsable del registro",
+          "requerido": true
+        }
+      ]
+    }
+  ],
+
+  "accionesCorrectivas": {
+    "generarDesde": "inspeccion.extintores",
+    "cuando": {
+      "campo": "anomalias",
+      "noVacio": true
+    },
+    "plazoSegun": "clasificacion"
+  }
+}

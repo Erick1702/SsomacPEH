@@ -1,0 +1,113 @@
+﻿@using MudBlazor
+@inject IJSRuntime Js
+
+<MudText Typo="Typo.body2" Class="mb-1">@Etiqueta (@Marcas.Count)</MudText>
+
+<div class="d-flex flex-wrap gap-1 mb-2">
+    @for (var i = 0; i < Vistas.Count; i++)
+    {
+        var idx = i;
+        <MudButton Size="Size.Small" Color="Color.Primary"
+                   Variant="@(idx == _vista ? Variant.Filled : Variant.Outlined)"
+                   OnClick="@(() => _vista = idx)">@Vistas[idx].Str("nombre") (@Cuenta(Vistas[idx].Str("id")!))</MudButton>
+    }
+</div>
+
+@if (Vistas.Count > 0)
+{
+    var v = Vistas[_vista];
+    <div id="@_areaId" class="diag" @onclick="Tocar">
+        <img src="@v.Str("imagen")" alt="@v.Str("nombre")" draggable="false" />
+        @foreach (var (m, n) in Numeradas.Where(x => x.M.Str("vista") == v.Str("id")))
+        {
+            <span class="diag-marca" style="left:@Pct(m["x"]);top:@Pct(m["y"])">@n</span>
+        }
+    </div>
+    @if (!Ctx.SoloLectura)
+    {
+        <MudText Typo="Typo.caption">Toca la imagen donde está el desperfecto.</MudText>
+    }
+}
+
+@foreach (var (m, n) in Numeradas)
+{
+    var marca = m;
+    var numero = n;
+    <div class="d-flex align-center gap-2 mt-1">
+        <span class="diag-num">@numero</span>
+        <MudText Typo="Typo.caption" Style="min-width:90px">@NombreVista(m.Str("vista"))</MudText>
+        <MudTextField T="string" Value="@marca.Str("nota")" Label="Nota (opcional)" Disabled="Ctx.SoloLectura"
+                      ValueChanged="@((string? t) => Nota(marca, t))" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        @if (!Ctx.SoloLectura)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                           OnClick="@(() => Quitar(marca))" />
+        }
+    </div>
+}
+<div class="mb-3"></div>
+
+@code {
+    [CascadingParameter] public ContextoFormulario Ctx { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonNode Campo { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonObject Datos { get; set; } = default!;
+    [Parameter, EditorRequired] public string Ruta { get; set; } = "";
+
+    private readonly string _areaId = $"diag-{Guid.NewGuid():N}";
+    private IJSObjectReference? _util;
+    private int _vista;
+
+    private string Id => Campo.Str("id")!;
+    private string Etiqueta => Campo.Str("etiqueta") ?? "Desperfectos";
+    private int Max => Campo.Int("max") ?? 30;
+    private List<JsonNode> Vistas => Campo.Arr("vistas").OfType<JsonNode>().ToList();
+
+    private JsonArray Marcas
+    {
+        get
+        {
+            if (Datos[Id] is not JsonArray a) { a = new JsonArray(); Datos[Id] = a; }
+            return a;
+        }
+    }
+
+    // El número de cada marca es su posición en la lista (global, no por vista)
+    private IEnumerable<(JsonNode M, int N)> Numeradas =>
+        Marcas.OfType<JsonNode>().Select((m, i) => (m, i + 1));
+
+    private int Cuenta(string vista) => Marcas.OfType<JsonNode>().Count(m => m.Str("vista") == vista);
+
+    private string NombreVista(string? id) =>
+        Vistas.FirstOrDefault(v => v.Str("id") == id)?.Str("nombre") ?? "";
+
+    private static string Pct(JsonNode? n) =>
+        ((n?.GetValue<double>() ?? 0) * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private async Task Tocar(MouseEventArgs e)
+    {
+        if (Ctx.SoloLectura || Vistas.Count == 0 || Marcas.Count >= Max) return;
+
+        _util ??= await Js.InvokeAsync<IJSObjectReference>("import", "./js/util.js");
+        var f = await _util.InvokeAsync<double[]>("fraccion", _areaId, e.ClientX, e.ClientY);
+
+        Marcas.Add(new JsonObject
+        {
+            ["vista"] = Vistas[_vista].Str("id"),
+            ["x"] = Math.Round(Math.Clamp(f[0], 0, 1), 3),
+            ["y"] = Math.Round(Math.Clamp(f[1], 0, 1), 3)
+        });
+        await Ctx.Cambio();
+    }
+
+    private async Task Nota(JsonNode marca, string? texto)
+    {
+        marca.AsObject()["nota"] = string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+        await Ctx.Cambio();
+    }
+
+    private async Task Quitar(JsonNode marca)
+    {
+        Marcas.Remove(marca);
+        await Ctx.Cambio();
+    }
+}

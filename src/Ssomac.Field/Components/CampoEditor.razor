@@ -1,0 +1,318 @@
+﻿@using MudBlazor
+@if (Tipo == "repetidor")
+{
+    var items = Items();
+    var hijos = Campo.Arr("campos");
+
+    <MudText Typo="Typo.subtitle2" Class="mb-1">@Etiqueta (@items.Count)</MudText>
+    @if (ConError)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">@MensajeError</MudAlert>
+    }
+    @for (var i = 0; i < items.Count; i++)
+    {
+        var idx = i;
+        if (items[idx] is JsonObject item)
+        {
+            <MudPaper Outlined="true" Class="pa-3 mb-3">
+                <div class="d-flex align-center mb-2">
+                    <MudText Typo="Typo.subtitle2">@Etiqueta @(idx + 1)</MudText>
+                    <MudSpacer />
+                    @if (!Ctx.SoloLectura)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                        Color="Color.Error" OnClick="@(() => Quitar(idx))" />
+                    }
+                </div>
+                @foreach (var hijo in hijos.OfType<JsonNode>())
+                {
+                    var rutaHijo = $"{Ruta}[{idx}].{hijo.Str("id")}";
+                    <CampoEditor Campo="hijo" Datos="item" Ruta="@rutaHijo" Hermanos="hijos" EnRepetidor="true" />
+                }
+            </MudPaper>
+        }
+    }
+    @if (!Ctx.SoloLectura)
+    {
+        if (CampoActivoEscaneable() is not null)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mb-2"
+                       StartIcon="@Icons.Material.Filled.QrCodeScanner" OnClick="AbrirQr">
+                Escanear QR y agregar
+            </MudButton>
+        }
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Class="mb-3"
+                   StartIcon="@Icons.Material.Filled.Add" OnClick="Agregar">
+            Agregar @Etiqueta.ToLowerInvariant() manualmente
+        </MudButton>
+    }
+    @if (_escaneando)
+    {
+        <EscanerQr Titulo="@($"Escanear {Etiqueta.ToLowerInvariant()}")" Procesar="ProcesarQr" OnCerrar="CerrarQr" />
+    }
+}
+else if (Tipo == "activo")
+{
+    <MudSelect T="string" Label="@Etiqueta" Value="@Texto" ValueChanged="SeleccionarActivo"
+               ToStringFunc="Describir" Disabled="Bloqueado" Variant="Variant.Outlined"
+               Margin="Margin.Dense" Class="mb-2" Required="Requerido"
+               Error="ConError" ErrorText="@MensajeError">
+        @foreach (var a in ActivosDisponibles)
+        {
+            <MudSelectItem T="string" Value="@a.Id.ToString()">@Etiq(a)</MudSelectItem>
+        }
+    </MudSelect>
+    @if (!Ctx.SoloLectura && !EnRepetidor && Campo.Bool("escanerQr"))
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Class="mb-3"
+                   StartIcon="@Icons.Material.Filled.QrCodeScanner" OnClick="AbrirQr">Escanear QR</MudButton>
+    }
+    @if (_escaneando && !EnRepetidor)
+    {
+        <EscanerQr Titulo="Escanear QR" Procesar="ProcesarQrRaiz" OnCerrar="CerrarQr" />
+    }
+}
+else if (Tipo == "multiseleccion")
+{
+    <MudText Typo="Typo.body2" Class="mb-1">@Etiqueta</MudText>
+    @foreach (var op in Opciones())
+    {
+        var opcion = op;
+        <MudCheckBox T="bool" Label="@TextoOpcion(opcion)" Disabled="Bloqueado" Dense="true"
+        Value="@Marcado(opcion)" ValueChanged="@((bool v) => Alternar(opcion, v))" />
+    }
+    @if (ConError)
+    {
+        <MudText Color="Color.Error" Typo="Typo.caption">@MensajeError</MudText>
+    }
+    <div class="mb-3"></div>
+}
+else if (Tipo == "seleccion")
+{
+    <MudText Typo="Typo.body2" Class="mb-1">@Etiqueta</MudText>
+    <MudRadioGroup T="string" Value="@Texto" ValueChanged="SetTexto">
+        @foreach (var op in Opciones())
+        {
+            var codigo = op["codigo"]!.ToString();
+            <MudRadio T="string" Value="@codigo" Disabled="Bloqueado">
+                @codigo · @op.Str("nombre") @Plazo(op)
+            </MudRadio>
+        }
+    </MudRadioGroup>
+    @if (ConError)
+    {
+        <MudText Color="Color.Error" Typo="Typo.caption">@MensajeError</MudText>
+    }
+    <div class="mb-3"></div>
+}
+else if (Tipo == "checklist")
+{
+    <CampoChecklist Campo="Campo" Datos="Datos" Ruta="@Ruta" />
+}
+else if (Tipo == "diagrama")
+{
+    <CampoDiagrama Campo="Campo" Datos="Datos" Ruta="@Ruta" />
+}
+else if (Tipo == "foto")
+{
+    <CampoFoto Campo="Campo" Datos="Datos" Ruta="@Ruta" />
+}
+else if (Tipo == "firma")
+{
+    <CampoFirma Campo="Campo" Datos="Datos" Ruta="@Ruta" />
+}
+else
+{
+    <MudTextField T="string" Label="@Etiqueta" Value="@Texto" ValueChanged="SetTexto"
+                  Disabled="Bloqueado" Lines="Lineas" InputType="TipoInput" ShrinkLabel="Encogida"
+    Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3"
+    Required="Requerido" Error="ConError" ErrorText="@MensajeError" />
+}
+
+@code {
+    [CascadingParameter] public ContextoFormulario Ctx { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonNode Campo { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonObject Datos { get; set; } = default!;
+    [Parameter, EditorRequired] public string Ruta { get; set; } = "";
+    [Parameter] public JsonArray? Hermanos { get; set; }   // campos del repetidor, para autocompletar desde el activo
+    [Parameter] public bool EnRepetidor { get; set; }   // los hijos de un repetidor no muestran su propio escáner
+
+    private string Id => Campo.Str("id")!;
+    private string Tipo => Campo.Str("tipo") ?? "texto";
+    private string Etiqueta => Campo.Str("etiqueta") ?? Humanizar(Id);
+    private bool Requerido => Campo.Bool("requerido");
+    private bool Bloqueado => Ctx.SoloLectura || Campo.Bool("soloLectura");
+    private string? MensajeError => Ctx.Errores.FirstOrDefault(e => e.Ruta == Ruta)?.Mensaje;
+    private bool ConError => MensajeError is not null;
+    private string? Texto => Datos.Str(Id);
+
+    private bool Encogida => Tipo is "fecha" or "hora";
+    private int Lineas => Tipo == "textoLargo" ? 3 : 1;
+    private InputType TipoInput => Tipo switch
+    {
+        "fecha" => InputType.Date,
+        "hora" => InputType.Time,
+        "numero" => InputType.Number,
+        _ => InputType.Text
+    };
+
+
+
+    // ---- escáner QR ----
+    private bool _escaneando;
+
+    private void AbrirQr() => _escaneando = true;
+    private void CerrarQr() => _escaneando = false;
+
+    private JsonNode? CampoActivoEscaneable() =>
+        Campo.Arr("campos").OfType<JsonNode>()
+             .FirstOrDefault(c => c.Str("tipo") == "activo" && c.Bool("escanerQr"));
+
+    // ---- texto ----
+    private async Task SetTexto(string? valor)
+    {
+        Datos[Id] = string.IsNullOrEmpty(valor) ? null : valor;
+        await Ctx.Cambio();
+    }
+
+    // ---- activo ----
+    private IEnumerable<ActivoDto> ActivosDisponibles
+    {
+        get
+        {
+            var tipo = Campo.Str("tipoActivo");
+            return Ctx.Activos.Where(a => a.Tipo.ToString() == tipo).OrderBy(a => a.Codigo);
+        }
+    }
+
+    
+  
+
+    private static string Etiq(ActivoDto a) =>
+        a.Tipo == TipoActivo.Vehiculo ? $"{a.Codigo} · {a.Nombre}" : $"{a.Codigo} · {a.Ubicacion}";
+
+    private string Describir(string id) =>
+        Guid.TryParse(id, out var g) && Ctx.Activos.FirstOrDefault(a => a.Id == g) is { } a ? Etiq(a) : id;
+
+    // Escáner de un activo de la cabecera: elige uno y queda abierto hasta pulsar «Terminar»
+    private async Task<ResultadoQr> ProcesarQrRaiz(string texto)
+    {
+        var activo = BuscarPorCodigo(texto, Campo.Str("tipoActivo"));
+        if (activo is null) return new(false, $"«{Resumir(texto)}» no figura en el catálogo de este equipo.");
+
+        await SeleccionarActivo(activo.Id.ToString());
+        await InvokeAsync(StateHasChanged);
+        return new(true, $"✓ {activo.Codigo} seleccionado. Pulsa «Terminar».");
+    }
+
+    private async Task SeleccionarActivo(string? id)
+    {
+        Datos[Id] = string.IsNullOrEmpty(id) ? null : id;
+        var activo = Guid.TryParse(id, out var g) ? Ctx.Activos.FirstOrDefault(a => a.Id == g) : null;
+        if (Hermanos is not null) MotorFormulario.AplicarOrigenes(Hermanos, Datos, activo);
+        await Ctx.Cambio();
+    }
+
+    // ---- catálogos (multiselección / selección) ----
+    private IEnumerable<JsonNode> Opciones() =>
+        Ctx.Catalogos?[Campo.Str("catalogo") ?? ""] is JsonArray a
+            ? a.OfType<JsonNode>() : Enumerable.Empty<JsonNode>();
+
+    private static string TextoOpcion(JsonNode op) => $"{op["codigo"]}. {op.Str("texto")}";
+
+    private bool Marcado(JsonNode op) =>
+        Datos[Id] is JsonArray arr && arr.Any(x => x?.ToJsonString() == op["codigo"]!.ToJsonString());
+
+    private async Task Alternar(JsonNode op, bool marcado)
+    {
+        if (Datos[Id] is not JsonArray arr) { arr = new JsonArray(); Datos[Id] = arr; }
+        var clave = op["codigo"]!.ToJsonString();
+        var actual = arr.FirstOrDefault(x => x?.ToJsonString() == clave);
+
+        if (marcado && actual is null) arr.Add(op["codigo"]!.DeepClone());
+        else if (!marcado && actual is not null) arr.Remove(actual);
+
+        await Ctx.Cambio();
+    }
+
+    private static string Plazo(JsonNode op) =>
+        op.Int("plazoHoras") is { } h ? (h <= 72 ? $"({h} h)" : $"({h / 24} días)") : "";
+
+    // ---- repetidor ----
+    private JsonArray Items()
+    {
+        if (Datos[Id] is not JsonArray a) { a = new JsonArray(); Datos[Id] = a; }
+        return a;
+    }
+
+    private async Task Agregar()
+    {
+        Items().Add(MotorFormulario.NuevoItem(Campo, Ctx.Usuario, Ctx.Hoy));
+        await Ctx.Cambio();
+    }
+
+    private async Task Quitar(int indice)
+    {
+        Items().RemoveAt(indice);
+        await Ctx.Cambio();
+    }
+
+    private static string Humanizar(string id)
+    {
+        var s = System.Text.RegularExpressions.Regex.Replace(id, "(?<!^)([A-Z])", " $1").ToLowerInvariant();
+        return char.ToUpperInvariant(s[0]) + s[1..];
+    }
+
+
+    private async Task<ResultadoQr> ProcesarQr(string texto)
+    {
+        var campoActivo = CampoActivoEscaneable();
+        if (campoActivo is null) return new(false, "Este formato no admite escaneo.");
+
+        var activo = BuscarPorCodigo(texto, campoActivo.Str("tipoActivo"));
+        if (activo is null)
+            return new(false, $"«{Resumir(texto)}» no figura en el catálogo de este equipo.");
+
+        var idCampo = campoActivo.Str("id")!;
+        var items = Items();
+
+        if (items.OfType<JsonObject>().Any(i => i.Str(idCampo) == activo.Id.ToString()))
+            return new(false, $"{activo.Codigo} ya está en la lista.");
+
+        // Si hay un ítem vacío (agregado a mano) se aprovecha; si no, se crea uno nuevo
+        var item = items.OfType<JsonObject>().LastOrDefault(i => i[idCampo].EstaVacio());
+        if (item is null)
+        {
+            item = MotorFormulario.NuevoItem(Campo, Ctx.Usuario, Ctx.Hoy);
+            items.Add(item);
+        }
+
+        item[idCampo] = activo.Id.ToString();
+        MotorFormulario.AplicarOrigenes(Campo.Arr("campos"), item, activo);
+        await Ctx.Cambio();
+
+        return new(true, $"✓ {activo.Codigo} agregado ({items.Count} en la lista)");
+    }
+
+    private ActivoDto? BuscarPorCodigo(string texto, string? tipo)
+    {
+        var codigo = NormalizarCodigo(texto);
+        return Ctx.Activos.FirstOrDefault(a =>
+            a.Tipo.ToString() == tipo &&
+            string.Equals(a.Codigo, codigo, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // Acepta el código solo ("EXT-001") o una URL que termine en el código
+    private static string NormalizarCodigo(string texto)
+    {
+        texto = texto.Trim();
+        if (Uri.TryCreate(texto, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
+        {
+            var segmento = u.Segments.LastOrDefault()?.Trim('/');
+            if (!string.IsNullOrEmpty(segmento)) return Uri.UnescapeDataString(segmento);
+        }
+        return texto;
+    }
+
+    private static string Resumir(string t) => t.Length > 40 ? t[..40] + "…" : t;
+}
