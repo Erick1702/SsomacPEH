@@ -58,7 +58,7 @@ else if (_pendientes > 0)
 {
     var plantilla = p;
     <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mb-2"
-               Disabled="@(_activos == 0)" OnClick="@(() => Nueva(plantilla))">@p.Nombre</MudButton>
+               Disabled="@(!TieneActivos(plantilla))" OnClick="@(() => Nueva(plantilla))">@p.Nombre</MudButton>
 }
 @if (_activos == 0 || _plantillas.Count == 0)
 {
@@ -147,6 +147,8 @@ else if (_pendientes > 0)
     private bool _sincronizando;
     private List<RegistroEstadoDto> _remotos = [];
     private Guid? _descargando;
+    private HashSet<string> _tiposActivos = [];
+    
 
     protected override async Task OnInitializedAsync()
     {
@@ -164,6 +166,8 @@ else if (_pendientes > 0)
         var todas = await Store.GetAllAsync<PlantillaVigenteDto>(CatalogoService.Plantillas);
         _plantillas = todas.Where(p => vigentes.Contains(p.VersionId))
                            .OrderBy(p => p.Nombre).ToList();
+        _tiposActivos = (await Store.GetAllAsync<ActivoDto>(CatalogoService.Activos))
+                            .Select(a => a.Tipo.ToString()).ToHashSet();
 
         _activos = await Store.CountAsync(CatalogoService.Activos);
 
@@ -284,4 +288,14 @@ else if (_pendientes > 0)
         EstadoRegistro.Incompleto => ("Incompleto", Color.Default),
         _ => ("Enviado", Color.Success)
     };
+
+    // ¿El catálogo local tiene activos del tipo que usa este formato?
+    private bool TieneActivos(PlantillaVigenteDto p)
+    {
+        var tipos = MotorFormulario.CamposDeSecciones(JsonNode.Parse(p.DefinicionJson)!)
+            .Where(c => c.Str("tipo") == "activo")
+            .Select(c => c.Str("tipoActivo"))
+            .Distinct().ToList();
+        return tipos.Count == 0 || tipos.Any(t => _tiposActivos.Contains(t ?? ""));
+    }
 }
