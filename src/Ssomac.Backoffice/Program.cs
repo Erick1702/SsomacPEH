@@ -49,6 +49,15 @@ builder.Services.ConfigureApplicationCookie(o =>
     o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
 });
 
+// 👇 AQUÍ: llaves de cifrado persistentes (si no, cada redespliegue cierra todas las sesiones)
+var dpRuta = builder.Configuration["DataProtection:Path"];
+if (!string.IsNullOrWhiteSpace(dpRuta))
+    builder.Services.AddDataProtection()
+        .SetApplicationName("ssomac-backoffice")
+        .PersistKeysToFileSystem(new DirectoryInfo(dpRuta));
+
+
+
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Politicas.Consulta, p => p.RequireRole(Roles.Ssomac, Roles.Supervisor, Roles.Admin))
     .AddPolicy(Politicas.Revisor, p => p.RequireRole(Roles.Ssomac, Roles.Admin))
@@ -81,22 +90,15 @@ var app = builder.Build();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    app.UseHttpsRedirection();
+   
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 //app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
-//app.UseHttpsRedirection();
+//
 
-// 👇 AQUÍ: llaves de cifrado persistentes (si no, cada redespliegue cierra todas las sesiones)
-var dpRuta = builder.Configuration["DataProtection:Path"];
-if (!string.IsNullOrWhiteSpace(dpRuta))
-    builder.Services.AddDataProtection()
-        .SetApplicationName("ssomac-backoffice")
-        .PersistKeysToFileSystem(new DirectoryInfo(dpRuta));
 
-builder.Services.AddAuthorizationBuilder();
-
+if (app.Environment.IsDevelopment()) app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
