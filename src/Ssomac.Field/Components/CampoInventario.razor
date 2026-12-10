@@ -1,0 +1,113 @@
+﻿@using MudBlazor
+@if (!string.IsNullOrEmpty(Campo.Str("etiqueta")))
+{
+    <MudText Typo="Typo.subtitle2">@Campo.Str("etiqueta")</MudText>
+}
+<MudText Typo="Typo.caption" Class="mb-1">Evaluados: @Evaluados de @Items.Count</MudText>
+@if (MensajeError is not null)
+{
+    <MudText Color="Color.Error" Typo="Typo.caption">@MensajeError</MudText>
+}
+
+@foreach (var g in Items.GroupBy(i => i.Str("grupo") ?? ""))
+{
+    @if (g.Key.Length > 0)
+    {
+        <div class="inv-grupo">@g.Key</div>
+    }
+    @foreach (var it in g)
+    {
+        var itemId = it.Str("id")!;
+        var r = Resp(itemId);
+        var conVenc = MotorFormulario.ConVencimiento(it);
+        var venc = MotorFormulario.Vencido(r, Fecha, conVenc);
+        var estado = r?.Str("estado");
+        var na = r.Bool("na");
+
+        <div class="chk-item @(ConError && Falta(r, conVenc) ? "chk-falta" : "")">
+            <div class="chk-texto">
+                <b>@it.Str("texto")</b>
+                <span class="inv-ref">@it.Str("presentacion") · cant. @it["cantidad"]</span>
+            </div>
+
+            @if (conVenc)
+            {
+                <div class="d-flex align-center gap-2 mb-2">
+                    <MudTextField T="string" Label="Vence" InputType="InputType.Date" ShrinkLabel="true"
+                                  Value="@r?.Str("vence")" Disabled="Bloqueado" Style="max-width:170px"
+                                  ValueChanged="@((string? v) => CambiarVence(itemId, v))"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudButton Size="Size.Small" Disabled="Bloqueado" Color="Color.Primary"
+                               Variant="@(na ? Variant.Filled : Variant.Outlined)"
+                               OnClick="@(() => AlternarNa(itemId))">N/A</MudButton>
+                    <MudChip T="string" Size="Size.Small" Color="ColorVenc(venc)">Vencido: @(venc ?? "—")</MudChip>
+                </div>
+            }
+
+            <div class="chk-botones">
+                <MudButton Size="Size.Small" Disabled="Bloqueado" Color="Color.Success"
+                           Variant="@(estado == "BUENO" ? Variant.Filled : Variant.Outlined)"
+                           OnClick="@(() => Elegir(itemId, "BUENO"))">Bueno</MudButton>
+                <MudButton Size="Size.Small" Disabled="Bloqueado" Color="Color.Error"
+                           Variant="@(estado == "DETERIORADO" ? Variant.Filled : Variant.Outlined)"
+                           OnClick="@(() => Elegir(itemId, "DETERIORADO"))">Deteriorado</MudButton>
+            </div>
+        </div>
+    }
+}
+<div class="mb-3"></div>
+
+@code {
+    [CascadingParameter] public ContextoFormulario Ctx { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonNode Campo { get; set; } = default!;
+    [Parameter, EditorRequired] public JsonObject Datos { get; set; } = default!;
+    [Parameter, EditorRequired] public string Ruta { get; set; } = "";
+
+    private string Id => Campo.Str("id")!;
+    private bool Bloqueado => Ctx.SoloLectura || Campo.Bool("soloLectura");
+    private List<JsonNode> Items => Campo.Arr("items").OfType<JsonNode>().ToList();
+    private string? Fecha => Datos.Str("fecha") ?? (Ctx.Hoy == "" ? null : Ctx.Hoy);
+    private string? MensajeError => Ctx.Errores.FirstOrDefault(e => e.Ruta == Ruta)?.Mensaje;
+    private bool ConError => MensajeError is not null;
+    private int Evaluados => Items.Count(i => Resp(i.Str("id")!)?.Str("estado") is "BUENO" or "DETERIORADO");
+
+    private JsonObject? Resp(string id) => (Datos[Id] as JsonObject)?[id] as JsonObject;
+
+    private JsonObject Asegurar(string id)
+    {
+        if (Datos[Id] is not JsonObject todos) { todos = new JsonObject(); Datos[Id] = todos; }
+        if (todos[id] is not JsonObject r) { r = new JsonObject(); todos[id] = r; }
+        return r;
+    }
+
+    private static bool Falta(JsonObject? r, bool conVenc) =>
+        r?.Str("estado") is not ("BUENO" or "DETERIORADO")
+        || (conVenc && !r.Bool("na") && string.IsNullOrEmpty(r.Str("vence")));
+
+    private static Color ColorVenc(string? v) => v switch
+    {
+        "SI" => Color.Error, "NO" => Color.Success, _ => Color.Default
+    };
+
+    private async Task Elegir(string id, string estado)
+    {
+        Asegurar(id)["estado"] = estado;
+        await Ctx.Cambio();
+    }
+
+    private async Task CambiarVence(string id, string? v)
+    {
+        var r = Asegurar(id);
+        if (string.IsNullOrWhiteSpace(v)) r.Remove("vence");
+        else { r["vence"] = v; r.Remove("na"); }   // con fecha deja de ser N/A
+        await Ctx.Cambio();
+    }
+
+    private async Task AlternarNa(string id)
+    {
+        var r = Asegurar(id);
+        if (r.Bool("na")) r.Remove("na");
+        else { r["na"] = true; r.Remove("vence"); }
+        await Ctx.Cambio();
+    }
+}

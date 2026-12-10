@@ -113,6 +113,19 @@ else if (Tipo == "diagrama")
 {
     <CampoDiagrama Campo="Campo" Datos="Datos" Ruta="@Ruta" />
 }
+else if (Tipo == "inventario")
+{
+    <CampoInventario Campo="Campo" Datos="Datos" Ruta="@Ruta" />
+}
+else if (Tipo == "resultadoInventario")
+{
+    var n = MotorFormulario.ProblemasInventario(Datos, Campo.Str("origen") ?? "elementos");
+    var e = MotorFormulario.EstadoBotiquin(n);
+    <MudAlert Severity="@(e == 'B' ? Severity.Success : e == 'R' ? Severity.Warning : Severity.Error)" Class="mb-3">
+        <b>Estado del botiquín: @e · @(e == 'B' ? "Bueno" : e == 'R' ? "Regular" : "Crítico")</b><br />
+        @n elemento(s) deteriorado(s) o vencido(s).
+    </MudAlert>
+}
 else if (Tipo == "foto")
 {
     <CampoFoto Campo="Campo" Datos="Datos" Ruta="@Ruta" />

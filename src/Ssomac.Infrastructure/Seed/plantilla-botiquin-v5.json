@@ -1,0 +1,251 @@
+{
+  "codigo": "PEH-FO-030-SIG",
+  "version": 5,
+  "titulo": "Inspección de botiquín de vehículos",
+  "fechaRevision": "2026-09-09",
+  "catalogos": {},
+  "reglas": [
+    {
+      "si": { "problemasInventario": "elementos" },
+      "entonces": { "requeridos": [ "observaciones" ] }
+    },
+    {
+      "si": { "algunNo": [ "botiquin" ] },
+      "entonces": { "requeridos": [ "observaciones" ] }
+    }
+  ],
+  "secciones": [
+    {
+      "id": "cabecera",
+      "titulo": "Datos generales",
+      "campos": [
+        {
+          "id": "placa",
+          "tipo": "activo",
+          "tipoActivo": "Vehiculo",
+          "etiqueta": "Placa del vehículo",
+          "escanerQr": true,
+          "requerido": true
+        },
+        {
+          "id": "lugar",
+          "tipo": "texto",
+          "etiqueta": "Lugar de inspección",
+          "requerido": true
+        },
+        {
+          "id": "fecha",
+          "tipo": "fecha",
+          "etiqueta": "Fecha de inspección",
+          "valorInicial": "hoy",
+          "requerido": true
+        },
+        {
+          "id": "inspector",
+          "tipo": "usuarioActual",
+          "etiqueta": "Nombres y apellidos",
+          "soloLectura": true
+        }
+      ]
+    },
+    {
+      "id": "sec-elementos",
+      "titulo": "Contenido del botiquín",
+      "campos": [
+        {
+          "id": "elementos",
+          "tipo": "inventario",
+          "requerido": true,
+          "items": [
+            {
+              "id": "a1",
+              "grupo": "Antisépticos",
+              "texto": "Alcohol antiséptico 70°",
+              "presentacion": "120 mL",
+              "cantidad": 1
+            },
+            {
+              "id": "a2",
+              "grupo": "Antisépticos",
+              "texto": "Agua oxigenada",
+              "presentacion": "120 mL",
+              "cantidad": 1
+            },
+            {
+              "id": "a3",
+              "grupo": "Antisépticos",
+              "texto": "Solución yodada",
+              "presentacion": "120 mL",
+              "cantidad": 1
+            },
+            {
+              "id": "a4",
+              "grupo": "Antisépticos",
+              "texto": "Jabón antiséptico",
+              "presentacion": "120 mL",
+              "cantidad": 1
+            },
+            {
+              "id": "m1",
+              "grupo": "Material de curación",
+              "texto": "Crema para quemaduras",
+              "presentacion": "01 unidad",
+              "cantidad": 1
+            },
+            {
+              "id": "m2",
+              "grupo": "Material de curación",
+              "texto": "Algodón",
+              "presentacion": "01 bolsa",
+              "cantidad": 1
+            },
+            {
+              "id": "m3",
+              "grupo": "Material de curación",
+              "texto": "Apósito esterilizado 10 cm x 10 cm",
+              "presentacion": "01 paquetes",
+              "cantidad": 1
+            },
+            {
+              "id": "m4",
+              "grupo": "Material de curación",
+              "texto": "Bajalenguas",
+              "presentacion": "Paquete x 5",
+              "cantidad": 1
+            },
+            {
+              "id": "m5",
+              "grupo": "Material de curación",
+              "texto": "Curitas",
+              "presentacion": "10 unidades",
+              "cantidad": 1
+            },
+            {
+              "id": "m6",
+              "grupo": "Material de curación",
+              "texto": "Esparadrapo 2,5 x 5 m",
+              "presentacion": "01 rollo",
+              "cantidad": 1
+            },
+            {
+              "id": "m7",
+              "grupo": "Material de curación",
+              "texto": "Gasas estériles 10 cm x 10 cm",
+              "presentacion": "Paquete x 5",
+              "cantidad": 1
+            },
+            {
+              "id": "m8",
+              "grupo": "Material de curación",
+              "texto": "Guantes de látex",
+              "presentacion": "01 caja",
+              "cantidad": 1
+            },
+            {
+              "id": "m9",
+              "grupo": "Material de curación",
+              "texto": "Venda elástica 4\" x 5 yardas",
+              "presentacion": "01 unidad",
+              "cantidad": 1
+            },
+            {
+              "id": "o1",
+              "grupo": "Otros",
+              "texto": "Instructivo de uso",
+              "presentacion": "01 unidad",
+              "cantidad": 1,
+              "conVencimiento": false
+            },
+            {
+              "id": "o2",
+              "grupo": "Otros",
+              "texto": "Tijera punta roma",
+              "presentacion": "01 unidad",
+              "cantidad": 1,
+              "conVencimiento": false
+            },
+            {
+              "id": "o3",
+              "grupo": "Otros",
+              "texto": "Linterna",
+              "presentacion": "01 unidad",
+              "cantidad": 1,
+              "conVencimiento": false
+            },
+            {
+              "id": "o4",
+              "grupo": "Otros",
+              "texto": "Listado de teléfonos de emergencia",
+              "presentacion": "01 unidad",
+              "cantidad": 1,
+              "conVencimiento": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-botiquin",
+      "titulo": "Botiquín",
+      "campos": [
+        {
+          "id": "botiquin",
+          "tipo": "checklist",
+          "requerido": true,
+          "items": [
+            {
+              "id": "b1",
+              "texto": "Localizado en un lugar visible"
+            },
+            {
+              "id": "b2",
+              "texto": "Protegido de luz, calor y humedad"
+            },
+            {
+              "id": "b3",
+              "texto": "Listado de contenido"
+            },
+            {
+              "id": "b4",
+              "texto": "Placa del botiquín (identificación)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-resultado",
+      "titulo": "Resultado",
+      "campos": [
+        {
+          "id": "resultado",
+          "tipo": "resultadoInventario",
+          "origen": "elementos"
+        },
+        {
+          "id": "fotos",
+          "tipo": "foto",
+          "etiqueta": "Fotografías (de ser el caso)",
+          "maximo": 4
+        },
+        {
+          "id": "observaciones",
+          "tipo": "textoLargo",
+          "etiqueta": "Observaciones"
+        }
+      ]
+    },
+    {
+      "id": "cierre",
+      "titulo": "Cierre",
+      "campos": [
+        {
+          "id": "firmaTrabajador",
+          "tipo": "firma",
+          "etiqueta": "Firma del trabajador",
+          "requerido": true
+        }
+      ]
+    }
+  ]
+}

@@ -113,6 +113,49 @@
             </div>
             break;
 
+        case "inventario":
+            <div class="mb-3">
+                @foreach (var g in Campo.Arr("items").OfType<JsonNode>().GroupBy(i => i.Str("grupo") ?? ""))
+                {
+                    @if (g.Key.Length > 0)
+                    {
+                        <MudText Typo="Typo.caption" Class="mt-2" Color="Color.Secondary"><b>@g.Key</b></MudText>
+                    }
+                    @foreach (var it in g)
+                    {
+                        var r = (Valor as JsonObject)?[it.Str("id")!] as JsonObject;
+                        var venc = MotorFormulario.Vencido(r, Datos.Str("fecha"), MotorFormulario.ConVencimiento(it));
+                        var estado = r?.Str("estado");
+                        <div class="d-flex align-center gap-2 py-1" style="border-bottom:1px solid #eee">
+                            <MudText Typo="Typo.body2" Style="flex:1">
+                                @it.Str("texto") <span style="color:#777;font-size:.75rem">@it.Str("presentacion")</span>
+                            </MudText>
+                            <MudText Typo="Typo.caption">@(FechaIso(r?.Str("vence")))</MudText>
+                            <MudChip T="string" Size="Size.Small" Color="@(venc == "SI" ? Color.Error : Color.Default)">Venc. @(venc ?? "—")</MudChip>
+                            <MudChip T="string" Size="Size.Small"
+                                     Color="@(estado == "BUENO" ? Color.Success : estado == "DETERIORADO" ? Color.Error : Color.Default)">@(estado ?? "—")</MudChip>
+                        </div>
+                    }
+                }
+            </div>
+            break;
+
+        case "resultadoInventario":
+            {
+                var n = MotorFormulario.ProblemasInventario(Datos, Campo.Str("origen") ?? "elementos");
+                var e = MotorFormulario.EstadoBotiquin(n);
+                <div class="mb-2">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Estado del botiquín</MudText>
+                    <div>
+                        <MudChip T="string" Size="Size.Small"
+                                 Color="@(e == 'B' ? Color.Success : e == 'R' ? Color.Warning : Color.Error)">
+                            @e · @(e == 'B' ? "Bueno" : e == 'R' ? "Regular" : "Crítico") (@n problema(s))
+                        </MudChip>
+                    </div>
+                </div>
+            }
+            break;
+
         default:
             <div class="mb-2">
                 <MudText Typo="Typo.caption" Color="Color.Secondary">@Etiqueta</MudText>
@@ -157,7 +200,7 @@
 
     // Los campos opcionales vacíos no ocupan espacio; fotos y firma siempre se muestran
     private bool Oculto =>
-    Tipo is not ("repetidor" or "foto" or "firma" or "checklist" or "diagrama")
+    Tipo is not ("repetidor" or "foto" or "firma" or "checklist" or "diagrama" or "inventario" or "resultadoInventario")
     && Valor.EstaVacio() && !Campo.Bool("requerido");
 
     private JsonArray Catalogo =>
@@ -202,4 +245,8 @@
                         .Where(s => s is not null).Select(s => s!).ToList();
         }
     }
+
+    private static string FechaIso(string? iso) =>
+    DateOnly.TryParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var f)
+        ? f.ToString("dd/MM/yyyy") : "";
 }

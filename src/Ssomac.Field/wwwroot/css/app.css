@@ -209,3 +209,18 @@ code {
     transform: translate(-50%, -50%);
     pointer-events: none;
 }
+.inv-grupo {
+    background: var(--mud-palette-primary);
+    color: #fff;
+    padding: 4px 8px;
+    margin-top: 10px;
+    border-radius: 4px;
+    font-size: .8rem;
+    font-weight: 500;
+}
+
+.inv-ref {
+    font-size: .75rem;
+    margin-left: 6px;
+    color: var(--mud-palette-text-secondary);
+}

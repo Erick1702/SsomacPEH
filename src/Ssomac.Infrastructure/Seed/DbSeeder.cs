@@ -15,6 +15,7 @@ public static class DbSeeder
 [
     ("PEH-FO-032-SIG", "Inspección de extintores", 2, "plantilla-extintores-v2.json", new DateOnly(2026, 9, 9)),
     ("PEH-FO-012-OPE", "Inspección de unidades vehiculares", 6, "plantilla-vehicular-v6.json", new DateOnly(2026, 9, 9)),
+    ("PEH-FO-030-SIG", "Inspección de botiquín de vehículos", 5, "plantilla-botiquin-v5.json", new DateOnly(2026, 9, 9)),
 ];
     public static async Task SeedAsync(AppDbContext db, bool esDesarrollo = false)
     {

@@ -171,6 +171,33 @@ public static class MotorFormulario
             return;
         }
 
+        if (tipo == "inventario")
+        {
+            if (campo.Bool("requerido"))
+            {
+                var resp = valor as JsonObject;
+                int sinEstado = 0, sinFecha = 0;
+                foreach (var it in campo.Arr("items").OfType<JsonNode>())
+                {
+                    var r = resp?[it.Str("id")!] as JsonObject;
+                    if (r?.Str("estado") is not ("BUENO" or "DETERIORADO")) { sinEstado++; continue; }
+                    if (ConVencimiento(it) && !r.Bool("na")
+                        && !DateOnly.TryParseExact(r.Str("vence"), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                               DateTimeStyles.None, out _))
+                        sinFecha++;
+                }
+                var partes = new List<string>();
+                if (sinEstado > 0) partes.Add($"falta el estado de {sinEstado} elemento(s)");
+                if (sinFecha > 0) partes.Add($"falta la fecha de vencimiento (o N/A) en {sinFecha} elemento(s)");
+                if (partes.Count > 0)
+                {
+                    var t = string.Join(" y ", partes);
+                    errores.Add(new(ruta, char.ToUpperInvariant(t[0]) + t[1..] + "."));
+                }
+            }
+            return;
+        }
+
         if (tipo == "numero")
         {
             var t = datos.Str(id);
@@ -208,6 +235,10 @@ public static class MotorFormulario
         if (si is JsonObject o0 && o0["algunNo"] is JsonArray ids)
             return ids.Any(x => x is not null && datos[x.GetValue<string>()] is JsonObject r && TieneNo(r));
 
+        // { "problemasInventario": "elementos" }: se cumple si hay elementos deteriorados o vencidos
+        if (si is JsonObject o1 && o1.Str("problemasInventario") is { } invId)
+            return ProblemasInventario(datos, invId) > 0;
+
         var campo = si.Str("campo");
         if (campo is null) return false;
         var valor = datos[campo];
@@ -239,6 +270,38 @@ public static class MotorFormulario
 
     // ¿Alguna lista del formato tiene un "NO"?
     public static bool HayIncumplimientos(JsonNode plantilla, JsonObject respuestas) =>
-        CamposDeSecciones(plantilla).Where(c => c.Str("tipo") == "checklist")
-            .Any(c => respuestas[c.Str("id")!] is JsonObject r && TieneNo(r));
+    CamposDeSecciones(plantilla).Any(c => c.Str("tipo") switch
+    {
+        "checklist" => respuestas[c.Str("id")!] is JsonObject r && TieneNo(r),
+        "inventario" => ProblemasInventario(respuestas, c.Str("id")!) > 0,
+        _ => false
+    });
+
+
+    // ¿El elemento vence? (por defecto sí)
+    public static bool ConVencimiento(JsonNode item) =>
+        (item["conVencimiento"] is JsonValue v && v.TryGetValue<bool>(out var b)) ? b : true;
+
+    // "SI" / "NO" / "NA", o null si todavía falta la fecha
+    public static string? Vencido(JsonNode? resp, string? fechaInspeccion, bool conVencimiento)
+    {
+        if (!conVencimiento || resp.Bool("na")) return "NA";
+        if (!DateOnly.TryParseExact(resp.Str("vence"), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var v)) return null;
+        if (!DateOnly.TryParseExact(fechaInspeccion, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var f)) return null;
+        return v < f ? "SI" : "NO";   // vence el mismo día de la inspección: todavía es válido
+    }
+
+    // Elementos deteriorados o vencidos de un campo "inventario"
+    public static int ProblemasInventario(JsonObject datos, string campoId)
+    {
+        if (datos[campoId] is not JsonObject elementos) return 0;
+        var fecha = datos.Str("fecha");
+        return elementos.Count(kv => kv.Value is JsonObject e
+            && (e.Str("estado") == "DETERIORADO" || Vencido(e, fecha, true) == "SI"));
+    }
+
+    // B = bueno, R = regular (1 o 2 problemas), C = crítico (3 o más)
+    public static char EstadoBotiquin(int problemas) => problemas == 0 ? 'B' : problemas <= 2 ? 'R' : 'C';
 }
