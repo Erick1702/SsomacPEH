@@ -12,7 +12,8 @@ public record FilaPdfAccion(char Clasificacion, string Activo, string Descripcio
     DateTime LimiteUtc, DateTime? CierreUtc, EstadoAccion Estado);
 
 public record DatosPdf(DetalleRegistro D, Dictionary<Guid, byte[]> Archivos,
-    List<FilaPdfAccion> Acciones, byte[]? Logo, Dictionary<string, byte[]>? Vistas = null);
+    List<FilaPdfAccion> Acciones, byte[]? Logo, Dictionary<string, byte[]>? Vistas = null,
+    List<FilaMes>? Mes = null);
 
 public static class Formato032
 {
