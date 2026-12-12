@@ -75,6 +75,8 @@ public class PdfService(RevisionService revision, IDbContextFactory<AppDbContext
             FormatoBotiquin => Formato030.Generar(datos),
             _ => Formato032.Generar(datos)
         }, ct);
+
+        return new PdfResultado(bytes, nombre, null);
     }
 
 
