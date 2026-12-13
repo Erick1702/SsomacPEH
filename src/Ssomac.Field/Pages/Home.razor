@@ -11,6 +11,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime Js
 @inject ISnackbar Snackbar
+@inject MediaService Media
 
 <MudText Typo="Typo.h6" Class="mb-1">Hola, @Auth.Actual?.NombreCompleto</MudText>
 <MudText Typo="Typo.caption" Class="mb-3">
@@ -137,6 +138,11 @@ else if (_pendientes > 0)
     }
 }
 
+@if (_espacio is not null)
+{
+    <MudText Typo="Typo.caption" Class="mt-4" Style="display:block">Espacio usado por la app en este equipo: @_espacio</MudText>
+}
+
 @code {
     private List<PlantillaVigenteDto> _plantillas = [];
     private List<RegistroLocal> _registros = [];
@@ -148,6 +154,7 @@ else if (_pendientes > 0)
     private List<RegistroEstadoDto> _remotos = [];
     private Guid? _descargando;
     private HashSet<string> _tiposActivos = [];
+    private string? _espacio;
     
 
     protected override async Task OnInitializedAsync()
@@ -185,6 +192,9 @@ else if (_pendientes > 0)
         _observados = todos.Count(r => r.EstadoLocal == Estados.Observado)
                     + _remotos.Count(x => x.Estado == EstadoRegistro.Observado);
         _registros = todos.Take(30).ToList();
+
+        var e = await Media.EspacioAsync();
+        _espacio = e is null ? null : $"{e[0] / 1048576:0.#} MB";
 
         _info.Clear();
         foreach (var r in _registros)

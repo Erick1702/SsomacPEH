@@ -1,16 +1,26 @@
 ﻿@page "/vencimientos"
 @attribute [Authorize(Policy = Politicas.Consulta)]
-@inject ActivosService Servicio
+@inject VencimientosService Servicio
 
 <PageTitle>Vencimientos</PageTitle>
-<MudText Typo="Typo.h5" Class="mb-3">Vencimientos de extintores</MudText>
+<MudText Typo="Typo.h5" Class="mb-3">Vencimientos</MudText>
 
-<MudSelect T="int" Label="Mostrar los que vencen en los próximos" Value="_dias" ValueChanged="Cambiar"
-           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" Style="max-width:320px">
-    <MudSelectItem T="int" Value="30">30 días</MudSelectItem>
-    <MudSelectItem T="int" Value="60">60 días</MudSelectItem>
-    <MudSelectItem T="int" Value="90">90 días</MudSelectItem>
-</MudSelect>
+<div class="d-flex flex-wrap gap-3 mb-3">
+    <MudSelect T="int" Label="Que vencen en los próximos" Value="_dias" ValueChanged="CambiarDias"
+               Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:220px">
+        <MudSelectItem T="int" Value="30">30 días</MudSelectItem>
+        <MudSelectItem T="int" Value="60">60 días</MudSelectItem>
+        <MudSelectItem T="int" Value="90">90 días</MudSelectItem>
+    </MudSelect>
+    <MudSelect T="string" Label="Categoría" Value="_categoria" ValueChanged="@((string c) => _categoria = c)"
+               Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:240px">
+        <MudSelectItem T="string" Value="@("")">Todas</MudSelectItem>
+        @foreach (var c in Categorias)
+        {
+            <MudSelectItem T="string" Value="@c">@c</MudSelectItem>
+        }
+    </MudSelect>
+</div>
 
 @if (_cargando)
 {
@@ -23,67 +33,83 @@
 
 @if (_r is not null)
 {
-    @if (_r.SinFecha > 0)
+    @if (_r.ExtintoresSinFecha > 0)
     {
-        <MudAlert Severity="Severity.Warning" Class="mb-3">
-            @_r.SinFecha extintor(es) activos no tienen fecha de vencimiento y no generan alertas.
+        <MudAlert Severity="Severity.Warning" Class="mb-2">
+            @_r.ExtintoresSinFecha extintor(es) activos no tienen fecha de vencimiento y no generan alertas.
+        </MudAlert>
+    }
+    @if (_r.VehiculosSinFechas > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-2">
+            @_r.VehiculosSinFechas vehículo(s) activos no tienen ninguna fecha (extintor, SOAT ni revisión técnica) y no generan alertas.
         </MudAlert>
     }
 
     var hoy = Ui.HoyLima();
-    var vencidos = _r.Items.Where(a => a.Vencimiento!.Value < hoy).ToList();
-    var proximos = _r.Items.Where(a => a.Vencimiento!.Value >= hoy).ToList();
+    var lista = _r.Items.Where(i => _categoria == "" || i.Categoria == _categoria).ToList();
+    var vencidos = lista.Where(i => i.Fecha < hoy).ToList();
+    var proximos = lista.Where(i => i.Fecha >= hoy).ToList();
 
-    <MudText Typo="Typo.subtitle1" Class="mb-1">Vencidos (@vencidos.Count)</MudText>
-    @foreach (var a in vencidos)
+    <MudText Typo="Typo.subtitle1" Class="mt-2 mb-1">Vencidos (@vencidos.Count)</MudText>
+    @foreach (var i in vencidos)
     {
-        @Tarjeta(a, hoy)
+        @Tarjeta(i, hoy)
     }
     @if (vencidos.Count == 0)
     {
-        <MudText Typo="Typo.caption" Class="mb-3" Style="display:block">Ninguno.</MudText>
+        <MudText Typo="Typo.caption" Style="display:block">Ninguno.</MudText>
     }
 
     <MudText Typo="Typo.subtitle1" Class="mt-4 mb-1">Por vencer en @_dias días (@proximos.Count)</MudText>
-    @foreach (var a in proximos)
+    @foreach (var i in proximos)
     {
-        @Tarjeta(a, hoy)
+        @Tarjeta(i, hoy)
     }
     @if (proximos.Count == 0)
     {
         <MudText Typo="Typo.caption" Style="display:block">Ninguno.</MudText>
     }
+
+    <MudText Typo="Typo.caption" Class="mt-4" Style="display:block">
+        Los elementos del botiquín se toman de la última inspección registrada de cada vehículo.
+    </MudText>
 }
 
 @code {
-    private ResumenVencimientos? _r;
+    private ResumenVenc? _r;
     private int _dias = 30;
+    private string _categoria = "";
     private bool _cargando;
     private string? _error;
 
+    private IEnumerable<string> Categorias =>
+    _r is null ? [] : _r.Items.Select(i => i.Categoria).Distinct().OrderBy(c => c);
+
     protected override Task OnInitializedAsync() => Cargar();
-    private Task Cambiar(int d) { _dias = d; return Cargar(); }
+    private Task CambiarDias(int d) { _dias = d; return Cargar(); }
 
     private async Task Cargar()
     {
         _cargando = true;
         _error = null;
-        try { _r = await Servicio.VencimientosAsync(_dias); }
+        try { _r = await Servicio.ObtenerAsync(_dias); }
         catch (Exception) { _error = "No se pudo cargar la lista."; }
         finally { _cargando = false; }
     }
 
-    private RenderFragment Tarjeta(FilaActivo a, DateOnly hoy) => @<MudPaper Outlined="true" Class="pa-3 mb-2">
+    private RenderFragment Tarjeta(ItemVenc i, DateOnly hoy) => @<MudPaper Outlined="true" Class="pa-3 mb-2">
         @{
-            var dias = a.Vencimiento!.Value.DayNumber - hoy.DayNumber;
+            var dias = i.Fecha.DayNumber - hoy.DayNumber;
             var texto = dias < 0 ? $"Vencido hace {-dias} día(s)" : dias == 0 ? "Vence hoy" : $"Vence en {dias} día(s)";
         }
         <div class="d-flex align-center flex-wrap gap-2">
-            <MudText Typo="Typo.subtitle2"><b>@a.Codigo</b></MudText>
-            <MudText Typo="Typo.body2">@(a.Ubicacion ?? "Sin ubicación")</MudText>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@i.Categoria</MudChip>
+            <MudText Typo="Typo.subtitle2"><b>@i.Codigo</b></MudText>
             <MudSpacer />
             <MudChip T="string" Size="Size.Small" Color="@(dias < 0 ? Color.Error : Color.Warning)">@texto</MudChip>
         </div>
-        <MudText Typo="Typo.caption">Fecha de vencimiento: @a.Vencimiento!.Value.ToString("dd/MM/yyyy")</MudText>
+        <MudText Typo="Typo.body2">@i.Detalle</MudText>
+        <MudText Typo="Typo.caption">Fecha de vencimiento: @i.Fecha.ToString("dd/MM/yyyy")</MudText>
     </MudPaper>;
 }

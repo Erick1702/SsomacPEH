@@ -65,6 +65,14 @@ else
         </MudAlert>
     }
 
+    @if (_registro.ArchivosLimpiadosUtc is not null)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+            Las fotos y la firma de este registro se liberaron de este equipo para ahorrar espacio.
+            Siguen guardadas en el servidor.
+        </MudAlert>
+    }
+
     <DynamicForm Plantilla="_plantilla" Respuestas="_respuestas" Activos="_activos"
                  Errores="_errores" SoloLectura="@(!Editable)" Hoy="@_hoy"
                  RegistroId="_registro.Id"

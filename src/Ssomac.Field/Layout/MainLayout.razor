@@ -6,6 +6,7 @@
 @inject IOfflineStore Store
 @inject NavigationManager Nav
 @inject SyncService Sync
+@inject RegistroLocalService Registros
 
 <MudThemeProvider />
 <MudPopoverProvider />
@@ -45,6 +46,10 @@
         Sync.Iniciar();
 
         if (Auth.EstaAutenticado && Red.HayConexion) _ = Auth.AsegurarTokenAsync();
+
+        // 20 s después de abrir: no compite con la carga de la pantalla
+        if (Auth.EstaAutenticado)
+            _ = Task.Run(async () => { await Task.Delay(TimeSpan.FromSeconds(20)); await Registros.LimpiarAsync(); });
 
 
         Auth.Cambio += Refrescar;

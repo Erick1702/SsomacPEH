@@ -77,6 +77,9 @@ builder.Services.AddScoped<AlertasService>();
 
 builder.Services.AddScoped<VehiculosService>();
 
+builder.Services.AddScoped<CumplimientoService>();
+builder.Services.AddScoped<VencimientosService>();
+
 builder.Services.AddHangfire(c => c
     .SetDataCompatibilityLevel(Hangfire.CompatibilityLevel.Version_180)
     .UseSimpleAssemblyNameTypeSerializer()

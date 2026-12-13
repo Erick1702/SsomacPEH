@@ -1,0 +1,156 @@
+﻿@page "/cumplimiento"
+@attribute [Authorize(Policy = Politicas.Consulta)]
+@inject CumplimientoService Servicio
+
+<PageTitle>Cumplimiento</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-3">Cumplimiento mensual de inspecciones</MudText>
+
+<MudPaper Outlined="true" Class="pa-3 mb-3">
+    <div class="d-flex align-center flex-wrap gap-3">
+        <MudSelect T="string" Label="Formato" Value="_clave" ValueChanged="CambiarFormato"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:280px">
+            @foreach (var f in Formatos)
+            {
+                <MudSelectItem T="string" Value="@f.Clave">@f.Nombre</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="int" Label="Mes" Value="_mes" ValueChanged="CambiarMes"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:150px">
+            @for (var m = 1; m <= 12; m++)
+            {
+                var mm = m;
+                <MudSelectItem T="int" Value="@mm">@Nombres[mm - 1]</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="int" Label="Año" Value="_anio" ValueChanged="CambiarAnio"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:110px">
+            @foreach (var a in _anios)
+            {
+                <MudSelectItem T="int" Value="@a">@a</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSwitch T="bool" Value="_soloFaltan" ValueChanged="CambiarSolo" Color="Color.Primary"
+                   Label="Solo los que faltan" />
+    </div>
+</MudPaper>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+@if (_cargando)
+{
+    <MudProgressLinear Indeterminate="true" Class="mb-2" />
+}
+
+@if (_r is not null)
+{
+    @if (_r.Total == 0)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-3">No hay activos activos de este tipo.</MudAlert>
+    }
+    else if (_r.Faltan == 0)
+    {
+        <MudAlert Severity="Severity.Success" Class="mb-3">
+            Cumplimiento completo: los @_r.Total tienen al menos una inspección en @Nombres[_mes - 1] @_anio.
+        </MudAlert>
+    }
+    else
+    {
+        <MudAlert Severity="@(MesActual ? Severity.Warning : Severity.Error)" Class="mb-3">
+            Faltan <b>@_r.Faltan de @_r.Total</b> sin ninguna inspección en @Nombres[_mes - 1] @_anio
+            (cumplen @_r.Cumplen).
+        </MudAlert>
+    }
+
+    <MudPaper Outlined="true" Style="overflow-x:auto">
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead>
+                <tr><th>Código</th><th>Detalle</th><th>Inspecciones</th><th>Última</th><th>Estado</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var f in Visibles)
+                {
+                    <tr>
+                        <td><b>@f.Codigo</b></td>
+                        <td>@f.Detalle</td>
+                        <td>@f.Inspecciones</td>
+                        <td>@(f.Ultima?.ToString("dd/MM/yyyy") ?? "—")</td>
+                        <td>
+                            @if (f.Inspecciones == 0)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="@(MesActual ? Color.Warning : Color.Error)">Sin inspección</MudChip>
+                            }
+                            else
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Success">Inspeccionado</MudChip>
+                            }
+                            @if (f.ConHallazgos)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning">Con hallazgos</MudChip>
+                            }
+                            @if (f.Observado)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Info">Observado</MudChip>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+}
+
+@code {
+    private record Formato(string Clave, string Nombre, TipoActivo Tipo, string Codigo);
+
+    private static readonly Formato[] Formatos =
+    [
+        new("veh", "Unidad vehicular (PEH-FO-012-OPE)", TipoActivo.Vehiculo, "PEH-FO-012-OPE"),
+        new("bot", "Botiquín de vehículos (PEH-FO-030-SIG)", TipoActivo.Vehiculo, "PEH-FO-030-SIG"),
+        new("ext", "Extintores (PEH-FO-032-SIG)", TipoActivo.Extintor, "PEH-FO-032-SIG"),
+    ];
+
+    private static readonly string[] Nombres =
+        ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto",
+         "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+
+    private ResumenCumplimiento? _r;
+    private string _clave = "veh";
+    private int _mes, _anio;
+    private int[] _anios = [];
+    private bool _cargando, _soloFaltan;
+    private string? _error;
+    private int _version;
+
+    private bool MesActual { get { var h = Ui.HoyLima(); return _anio == h.Year && _mes == h.Month; } }
+    private IEnumerable<FilaCumplimiento> Visibles => _soloFaltan ? _r!.Filas.Where(f => f.Inspecciones == 0) : _r!.Filas;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var h = Ui.HoyLima();
+        _mes = h.Month; _anio = h.Year;
+        _anios = Enumerable.Range(h.Year - 2, 3).ToArray();
+        await Cargar();
+    }
+
+    private Task CambiarFormato(string c) { _clave = c; return Cargar(); }
+    private Task CambiarMes(int m) { _mes = m; return Cargar(); }
+    private Task CambiarAnio(int a) { _anio = a; return Cargar(); }
+    private Task CambiarSolo(bool v) { _soloFaltan = v; return Task.CompletedTask; }
+
+    private async Task Cargar()
+    {
+        var v = ++_version;
+        _cargando = true;
+        _error = null;
+        try
+        {
+            var f = Formatos.First(x => x.Clave == _clave);
+            var r = await Servicio.ObtenerAsync(f.Tipo, f.Codigo, _anio, _mes);
+            if (v == _version) _r = r;
+        }
+        catch (Exception) { if (v == _version) _error = "No se pudo cargar el cumplimiento."; }
+        finally { if (v == _version) _cargando = false; }
+    }
+}

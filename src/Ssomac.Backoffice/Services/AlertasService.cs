@@ -8,7 +8,7 @@ using System.Text;
 
 namespace Ssomac.Backoffice.Services;
 
-public class AlertasService(IDbContextFactory<AppDbContext> factory, IConfiguration cfg, ILogger<AlertasService> log)
+public class AlertasService(IDbContextFactory<AppDbContext> factory, VencimientosService vencimientos, IConfiguration cfg, ILogger<AlertasService> log)
 {
     private const int MaxLista = 50;
 
@@ -22,18 +22,17 @@ public class AlertasService(IDbContextFactory<AppDbContext> factory, IConfigurat
     // Lo invoca Hangfire cada día
     public async Task EnviarResumenAsync(CancellationToken ct)
     {
+        static string enc(string? s) => WebUtility.HtmlEncode(s ?? "");
+
         var hoy = Ui.HoyLima();
-        var limite = hoy.AddDays(cfg.GetValue("Alertas:DiasAviso", 30));
+        var dias = cfg.GetValue("Alertas:DiasAviso", 30);
         var permitidos = AccionesService.ConSeguimiento;
         var abiertas = new[] { EstadoAccion.Abierta, EstadoAccion.EnProceso };
         var ahora = DateTime.UtcNow;
 
-        await using var db = await factory.CreateDbContextAsync(ct);
+        var items = (await vencimientos.ObtenerAsync(dias, ct)).Items;
 
-        var extintores = await db.Activos.AsNoTracking()
-            .Where(a => a.Tipo == TipoActivo.Extintor && a.EstaActivo
-                        && a.FechaVencimiento != null && a.FechaVencimiento <= limite)
-            .OrderBy(a => a.FechaVencimiento).ToListAsync(ct);
+        await using var db = await factory.CreateDbContextAsync(ct);
 
         var acciones = await (from a in db.Acciones.AsNoTracking()
                               join r in db.Registros on a.RegistroId equals r.Id
@@ -50,7 +49,7 @@ public class AlertasService(IDbContextFactory<AppDbContext> factory, IConfigurat
                                   Codigo = act != null ? act.Codigo : "—"
                               }).ToListAsync(ct);
 
-        if (extintores.Count == 0 && acciones.Count == 0)
+        if (items.Count == 0 && acciones.Count == 0)
         {
             log.LogInformation("Resumen de alertas: sin novedades.");
             return;
@@ -59,8 +58,8 @@ public class AlertasService(IDbContextFactory<AppDbContext> factory, IConfigurat
         var host = cfg["Smtp:Host"];
         if (string.IsNullOrWhiteSpace(host))
         {
-            log.LogWarning("Hay {Ext} extintor(es) vencidos o por vencer y {Acc} acción(es) vencidas, pero Smtp:Host no está configurado.",
-                extintores.Count, acciones.Count);
+            log.LogWarning("Hay {Venc} vencimiento(s) y {Acc} acción(es) vencidas, pero Smtp:Host no está configurado.",
+                items.Count, acciones.Count);
             return;
         }
 
@@ -76,24 +75,25 @@ public class AlertasService(IDbContextFactory<AppDbContext> factory, IConfigurat
             return;
         }
 
-        static string enc(string? s) => WebUtility.HtmlEncode(s ?? "");
         var html = new StringBuilder("<div style=\"font-family:Arial,sans-serif;font-size:14px\">");
         var texto = new StringBuilder();
 
-        if (extintores.Count > 0)
+        if (items.Count > 0)
         {
-            html.Append($"<h3>Extintores vencidos o por vencer ({extintores.Count})</h3><ul>");
-            texto.AppendLine($"EXTINTORES VENCIDOS O POR VENCER ({extintores.Count})");
-            foreach (var a in extintores.Take(MaxLista))
+            html.Append($"<h3>Vencidos o por vencer ({items.Count})</h3><ul>");
+            texto.AppendLine($"VENCIDOS O POR VENCER ({items.Count})");
+            foreach (var a in items.Take(MaxLista))
             {
-                var dias = a.FechaVencimiento!.Value.DayNumber - hoy.DayNumber;
-                var estado = dias < 0 ? $"vencido hace {-dias} día(s)"
-                    : dias == 0 ? "vence hoy"
-                    : $"vence en {dias} día(s) ({a.FechaVencimiento:dd/MM/yyyy})";
-                html.Append($"<li><b>{enc(a.Codigo)}</b> · {enc(a.Ubicacion ?? "—")} · {estado}</li>");
-                texto.AppendLine($"- {a.Codigo} · {a.Ubicacion ?? "—"} · {estado}");
+                var faltan = a.Fecha.DayNumber - hoy.DayNumber;
+                var estado = faltan < 0 ? $"vencido hace {-faltan} día(s)"
+                    : faltan == 0 ? "vence hoy"
+                    : $"vence en {faltan} día(s) ({a.Fecha:dd/MM/yyyy})";
+                var linea = $"{a.Categoria} · {a.Codigo} · {a.Detalle} · {estado}";
+                html.Append($"<li>{enc(linea)}</li>");
+                texto.AppendLine("- " + linea);
             }
-            if (extintores.Count > MaxLista) html.Append($"<li>… y {extintores.Count - MaxLista} más (ver pantalla Vencimientos)</li>");
+            if (items.Count > MaxLista)
+                html.Append($"<li>… y {items.Count - MaxLista} más (ver pantalla Vencimientos)</li>");
             html.Append("</ul>");
         }
 
@@ -107,12 +107,13 @@ public class AlertasService(IDbContextFactory<AppDbContext> factory, IConfigurat
                 html.Append($"<li>{enc(linea)}" + (string.IsNullOrWhiteSpace(a.Descripcion) ? "" : $"<br/>{enc(a.Descripcion)}") + "</li>");
                 texto.AppendLine("- " + linea);
             }
-            if (acciones.Count > MaxLista) html.Append($"<li>… y {acciones.Count - MaxLista} más (ver pantalla Acciones)</li>");
+            if (acciones.Count > MaxLista)
+                html.Append($"<li>… y {acciones.Count - MaxLista} más (ver pantalla Acciones)</li>");
             html.Append("</ul>");
         }
         html.Append("</div>");
 
-        var asunto = $"SSOMAC: {extintores.Count} extintor(es) por vencer/vencidos · {acciones.Count} acción(es) vencida(s)";
+        var asunto = $"SSOMAC: {items.Count} vencimiento(s) · {acciones.Count} acción(es) vencida(s)";
         var enviados = 0;
         foreach (var correo in destinatarios)
         {

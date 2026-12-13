@@ -11,6 +11,7 @@ public class AdjuntoMeta
     public string ContentType { get; set; } = "image/jpeg";
     public long Tamano { get; set; }
     public bool Subido { get; set; }
+    public DateTime CreadoUtc { get; set; }
 }
 
 public class MediaService(IJSRuntime js)
@@ -61,4 +62,11 @@ public class MediaService(IJSRuntime js)
     public async Task GuardarDescargadoAsync(Guid id, Guid registroId, string campoRef,
     string tipo, string contentType, byte[] bytes) =>
     await (await Mod()).InvokeVoidAsync("guardarDescargado", id, registroId, campoRef, tipo, contentType, bytes);
+
+    public async Task<List<AdjuntoMeta>> ListarTodosAsync() =>
+    await (await Mod()).InvokeAsync<List<AdjuntoMeta>>("listarTodosMeta") ?? [];
+
+    public async Task<double[]?> EspacioAsync() =>
+        await (await Mod()).InvokeAsync<double[]?>("espacio");
 }
+

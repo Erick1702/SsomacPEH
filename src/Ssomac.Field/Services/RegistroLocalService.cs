@@ -37,6 +37,7 @@ public class RegistroLocal
     public string? ComentarioRevisor { get; set; }
     public string? RevisorNombre { get; set; }
     public string? RespuestasObservadasJson { get; set; }   // copia al momento de reabrir, para detectar cambios
+    public DateTime? ArchivosLimpiadosUtc { get; set; }   // fotos y firma ya liberadas de este equipo
 }
 
 public class HistorialRemoto
@@ -51,6 +52,9 @@ public class RegistroLocalService(IOfflineStore store, AuthService auth, MediaSe
     public event Action? Cambio;
 
     private Guid Yo => auth.Actual?.UsuarioId ?? Guid.Empty;
+
+    public const int DiasArchivos = 7;     // fotos y firmas de registros ya cerrados
+    public const int DiasRegistro = 30;    // el registro completo
 
     public async Task<RegistroLocal> CrearAsync(PlantillaVigenteDto p, JsonObject iniciales)
     {
@@ -225,6 +229,52 @@ public class RegistroLocalService(IOfflineStore store, AuthService auth, MediaSe
         {
             await media.EliminarDeRegistroAsync(id);   // no dejar archivos sueltos de una descarga a medias
             throw;
+        }
+    }
+
+    public async Task<int> LimpiarAsync()
+    {
+        try
+        {
+            var ahora = DateTime.UtcNow;
+            var todos = await store.GetAllAsync<RegistroLocal>(Store);   // de todos los usuarios del equipo
+            var liberados = 0;
+
+            foreach (var r in todos)
+            {
+                // Solo estados finales en el servidor: nadie puede volver a corregirlos
+                var final = r.EstadoLocal == Estados.Enviado && (r.EstadoServidor is "Aprobado" or "Rechazado");
+                if (!final) continue;
+
+                var desde = r.EnviadoUtc ?? r.ActualizadoUtc;
+                if (ahora - desde >= TimeSpan.FromDays(DiasRegistro))
+                {
+                    await media.EliminarDeRegistroAsync(r.Id);
+                    await store.RemoveManyAsync(Store, [r.Id.ToString()]);
+                    liberados++;
+                }
+                else if (r.ArchivosLimpiadosUtc is null && ahora - desde >= TimeSpan.FromDays(DiasArchivos))
+                {
+                    await media.EliminarDeRegistroAsync(r.Id);
+                    r.ArchivosLimpiadosUtc = ahora;
+                    await store.PutAsync(Store, r);
+                    liberados++;
+                }
+            }
+
+            // Archivos sin registro (descargas a medias). El margen de un día evita borrar una descarga en curso.
+            var ids = todos.Select(r => r.Id).ToHashSet();
+            var huerfanos = (await media.ListarTodosAsync())
+                .Where(a => !ids.Contains(a.RegistroId) && ahora - a.CreadoUtc > TimeSpan.FromDays(1))
+                .Select(a => a.Id).ToList();
+            await media.EliminarAsync(huerfanos);
+
+            if (liberados > 0) Cambio?.Invoke();
+            return liberados + huerfanos.Count;
+        }
+        catch (Exception)
+        {
+            return 0;   // la limpieza nunca debe molestar al técnico
         }
     }
 }

@@ -154,3 +154,16 @@ export async function guardarDescargado(id, registroId, campoRef, tipo, contentT
         tamano: blob.size, subido: true, creadoUtc: new Date().toISOString(), blob
     });
 }
+
+// Solo metadatos de todos los archivos del equipo
+export async function listarTodosMeta() {
+    const todos = await db.getAll(STORE);
+    return todos.map(({ blob, ...meta }) => meta);
+}
+
+// [usado, cuota] en bytes
+export async function espacio() {
+    if (!navigator.storage?.estimate) return null;
+    const e = await navigator.storage.estimate();
+    return [e.usage ?? 0, e.quota ?? 0];
+}
