@@ -101,6 +101,14 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", time = DateTime.UtcNow }));
+
+// TEMPORAL: borrar después de la comprobación
+app.MapGet("/api/diagnostico/ip", (HttpContext h) => Results.Ok(new
+{
+    remota = h.Connection.RemoteIpAddress?.ToString(),
+    xff = h.Request.Headers["X-Forwarded-For"].ToString(),
+    cf = h.Request.Headers["CF-Connecting-IP"].ToString()
+}));
 app.MapControllers();
 
 app.Run();
